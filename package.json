@@ -1,0 +1,10 @@
+{
+  "name": "nomad-go-cursor-hackaton",
+  "private": true,
+  "description": "NomadGo hackathon repo — run the app from the nomadgo/ folder.",
+  "scripts": {
+    "start": "npm --prefix nomadgo start",
+    "install:app": "npm --prefix nomadgo install",
+    "expo": "npm --prefix nomadgo exec -- expo"
+  }
+}

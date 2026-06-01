@@ -1,0 +1,447 @@
+<div align="center">
+
+# NomadGo
+
+### Walk the City. Complete the Quests. Become Legend.
+
+**Pokemon GO meets real-world quests.** Your city is the game board. Your legs are the controller. Your brain is the joystick.
+
+`React Native` `Expo Router` `Supabase` `PostGIS` `Zustand` `Reanimated v3`
+
+</div>
+
+---
+
+## Contents
+
+1. [What is NomadGo](#what-is-nomadgo)
+2. [Core loop](#core-loop)
+3. [Feature highlights](#feature-highlights)
+4. [Tech stack](#tech-stack)
+5. [Architecture](#architecture)
+6. [The eight screens](#the-eight-screens)
+7. [Quick start](#quick-start)
+8. [Project layout](#project-layout)
+9. [Database schema](#database-schema)
+10. [Quest types](#quest-types)
+11. [Chaos Mode](#chaos-mode)
+12. [Roadmap](#roadmap)
+13. [Demo-day checklist](#demo-day-checklist)
+14. [Credits](#credits)
+15. [License](#license)
+
+---
+
+## What is NomadGo
+
+University students are stuck in a loop: library → phone → repeat. Study groups are boring. Learning feels disconnected from the real world. Social apps don't make you move.
+
+**NomadGo fixes this by making the city itself the game board.** Your campus becomes a dungeon. The library entrance is a boss room. The gym is a power-up zone. Studying becomes an adventure.
+
+> Pokemon GO — but instead of catching imaginary creatures, you complete real tasks in your actual city. Walk, discover, complete, and level up as an explorer. Studying, fitness, and urban adventure all in one app — and yes, there's a quest that makes you stand still like a mime for 60 seconds.
+
+| User                  | Motivation                                          | Example quest                                                          |
+| --------------------- | --------------------------------------------------- | ---------------------------------------------------------------------- |
+| CS students           | Solve coding challenges at specific campus spots    | Recursion puzzle at the CS fountain in under 5 minutes                  |
+| Fitness-first         | XP from distance + physical tasks                   | 20 pull-ups at the outdoor bars to unlock the Athlete badge             |
+| Explorers / tourists  | Discover hidden city spots with history trivia      | Find the rooftop mural — what year was it painted?                      |
+| Competitive gamers    | Climb leaderboards and collect rare quest chains    | Complete the 5-quest Summer Series before anyone in your city           |
+
+---
+
+## Core loop
+
+```mermaid
+flowchart LR
+  Walk[Walk the city] --> Discover[Discover a pin]
+  Discover --> Accept[Accept the quest]
+  Accept --> Complete[Complete it]
+  Complete --> LevelUp[Earn XP and Level Up]
+  LevelUp --> Flex[Flex on the leaderboard]
+  Flex --> Walk
+```
+
+Every step is something **moving on screen** — the pulse on a nearby pin, the XP fly-up after completion, your name climbing the leaderboard in real time. The loop is the product.
+
+---
+
+## Feature highlights
+
+- **Six quest types** anchored to GPS coordinates — Scan, Trivia, Photo, Puzzle, Social, Boss
+- **XP + Levels** with a five-tier rank ladder from Street Rookie to NomadGo Master
+- **Daily streaks** with a multiplier curve — 1x to 3x at day 14, reset on miss
+- **Chaos Mode** drops absurd joke quests alongside real ones — 99% of viral screenshots
+- **City leaderboards** with realtime updates via Supabase Realtime
+- **Badge system** with eleven achievements tied to milestones, streaks, and quest types
+- **Boss Quests** that unlock after five nearby completions, with 3x larger map pins and a flame effect
+- **Polished dark theme** with neon-purple accents and quest-type color coding
+
+---
+
+## Tech stack
+
+| Layer               | Technology                              | Why                                                                      |
+| ------------------- | --------------------------------------- | ------------------------------------------------------------------------ |
+| Mobile shell        | React Native 0.74 + Expo 51             | Single codebase, fast iteration with Expo Go for JS-only screens         |
+| Navigation          | Expo Router (file-based)                | Next.js-style mental model, typed routes                                 |
+| State               | Zustand + AsyncStorage persistence      | Tiny, no boilerplate; perfect for a hackathon sprint                     |
+| Animation           | Reanimated v3                           | 60fps XP pop-ups, pin pulses, level-up sequences                         |
+| Map (Tier 2)        | `@rnmapbox/maps`                        | Free tier, custom styles, clustering, real-time GPS                      |
+| Map (Tier 1, today) | Hand-rolled styled `View` projection    | Zero native deps, runs in Expo Go for the demo                           |
+| Backend             | Supabase (Postgres + PostGIS + Realtime)| Auth + DB + realtime + storage in one — zero backend code                |
+| Geo queries         | PostGIS `ST_DWithin`                    | Indexed radius search for "what's near me" in milliseconds               |
+| Verification        | `expo-camera` (`CameraView`)            | QR scanning + photo capture with EXIF GPS metadata                       |
+| Push                | Expo Notifications                      | Streak reminders, quest-unlock alerts, boss announcements                |
+| AI (Week-2)         | Anthropic API                           | Auto-generate trivia/puzzle content for any GPS coord                    |
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph phone [Phone]
+    UI[Expo Router screens]
+    Stores[Zustand stores]
+    Hooks[useLocation / useProximityNotifications / useExpiringQuests]
+    Cam[QRScanner / PhotoCapture / CalisthenicsVideo]
+  end
+
+  subgraph backend [Supabase]
+    Auth[Auth: magic link + Google OAuth]
+    PG[Postgres + PostGIS]
+    Storage[Storage: quest-proof bucket]
+    RT[Realtime: social_feed channel]
+  end
+
+  Mapbox[Mapbox tiles]
+  ExpoPush[Expo Notifications]
+  AI[Anthropic Messages API]
+
+  UI --> Stores
+  UI --> Hooks
+  UI --> Cam
+  Hooks --> Mapbox
+  Stores -->|RPC nearby_quests / accept_quest / complete_quest| PG
+  Stores -->|getSession / signInWithOtp / OAuth| Auth
+  Cam -->|uploadProof| Storage
+  RT -->|new completions| UI
+  ExpoPush -.->|9pm streak, quest nearby, boss unlocked, expiry T-15| UI
+  AI -.->|generate_quest_drafts| Stores
+  Stores -->|bulk create_quest| PG
+```
+
+Ten core + week-2 tables, eight RPC functions, four triggers, one materialized leaderboard view — all migrations committed in [`supabase/migrations/`](supabase/migrations/).
+
+---
+
+## The thirteen screens
+
+| Tab        | Screen                  | What you do there                                                              |
+| ---------- | ----------------------- | ------------------------------------------------------------------------------ |
+| Auth       | OnboardingScreen        | Three-slide intro, pick username + city + auth method (magic link / Google / anonymous) |
+| Map        | MapScreen               | Live Mapbox (or PlaceholderMap) with pulsing pins, urgency borders, FAB to create |
+| Map        | QuestDetailSheet        | Slides up on pin tap — title, type, XP, distance, accept button                |
+| Map        | ActiveQuestScreen       | HUD with type-specific verification: QR scanner, photo + EXIF, video, trivia prompt, social proof |
+| Map        | QuestCompleteScreen     | XP fly-up, level-up modal if you crossed a threshold, share button             |
+| Quests     | QuestFeedScreen         | Quests sorted by distance + Events carousel + type filters + urgency countdown |
+| Profile    | ProfileScreen           | Avatar, XP bar, rank, streak, badge grid, settings (chaos / demo GPS / admin), team + social entrypoints |
+| Root       | LeaderboardScreen       | City tabs, City vs City rivalry card, Today / Week / All-Time tabs, top 20    |
+| Team       | TeamsScreen             | Browse teams in your city + create a new one                                   |
+| Team       | TeamRoomScreen          | Members list, active team quests with role check-ins, boss suggestions          |
+| Quest      | CreateQuestScreen       | Drop a quest at your current GPS (Lvl 10+, server-enforced via RLS)            |
+| Quest      | AIQuestScreen           | Admin: generate 3 Claude-drafted quests for a vibe, bulk-publish               |
+| Root       | SocialFeedScreen        | All vs Friends, realtime activity from every quest completion                  |
+
+---
+
+## Quick start
+
+```bash
+cd nomadgo
+npm install
+cp .env.example .env   # blank values are fine — runs against the in-memory mock store
+npx expo start
+```
+
+Then press `i` for iOS sim, `a` for Android emulator, or `w` for web. Scan the QR with the Expo Go app on your phone for a real device.
+
+To wire the real backend (Tier 2), fill `.env` with a Supabase URL + anon key and a Mapbox token, then:
+
+```bash
+npx supabase db push                            # applies six migrations
+psql "$SUPABASE_DB_URL" -f supabase/seed.sql    # 20 quests + 11 badges
+
+eas build --profile development --platform android  # required for @rnmapbox/maps
+npx expo start --dev-client
+```
+
+---
+
+## Project layout
+
+```
+nomadgo/
+├── app/                          # Expo Router screens (file-based)
+│   ├── _layout.tsx               # Root: auth gate + deep-link handler + notifications boot
+│   ├── (auth)/onboarding.tsx     # 3 slides + magic link / Google / anonymous picker
+│   ├── (tabs)/
+│   │   ├── _layout.tsx           # Bottom tabs Map / Quests / Profile
+│   │   ├── index.tsx             # MapScreen (Mapbox or PlaceholderMap)
+│   │   ├── quests.tsx            # QuestFeedScreen with Events carousel
+│   │   └── profile.tsx           # ProfileScreen + settings (chaos / demo GPS / admin)
+│   ├── quest/
+│   │   ├── [id].tsx              # ActiveQuestScreen (QR / photo / video / social / trivia)
+│   │   ├── complete.tsx          # QuestCompleteScreen
+│   │   ├── create.tsx            # CreateQuestScreen (Lvl 10+ gate)
+│   │   └── generate.tsx          # AI Quest Generation (admin)
+│   ├── team/
+│   │   ├── index.tsx             # Browse + create teams
+│   │   └── [id].tsx              # Team room with multi-role completions
+│   ├── social.tsx                # Social feed with All / Friends tabs + realtime
+│   └── leaderboard.tsx           # City vs City rivalry + per-city tabs
+├── src/
+│   ├── components/
+│   │   ├── map/                  # PlaceholderMap, MapboxMap, PulsingPin, QuestDetailSheet
+│   │   ├── quest/                # QuestCard, QuestTypeIcon, TriviaPrompt,
+│   │   │                         # QRScanner, PhotoCapture, CalisthenicsVideo,
+│   │   │                         # SocialQuestProof, EventsCarousel
+│   │   ├── profile/              # XpFlyUp
+│   │   └── ui/                   # Button, Card, Text, Pill, ProgressBar
+│   ├── stores/                   # Zustand: player, quest, location, settings
+│   ├── hooks/                    # useLocation, useRandomWalk, useProximityNotifications,
+│   │                             # useExpiringQuests
+│   ├── lib/                      # supabase, env, distance, data, storage, auth,
+│   │                             # notifications, teams, events, social, ai
+│   ├── data/                     # mockQuests, mockLeaderboard
+│   ├── mocks/                    # Seed quest data
+│   ├── theme/                    # colors, typography, spacing
+│   └── types/                    # quest, profile, badge, team, event
+├── supabase/
+│   ├── migrations/
+│   │   ├── 001_schema.sql        # 6 tables + PostGIS
+│   │   ├── 002_rls.sql           # Row-Level Security
+│   │   ├── 003_functions.sql     # Core RPCs (nearby/accept/complete/award/leaderboard/create)
+│   │   ├── 004_triggers.sql      # Level-up + badge triggers
+│   │   ├── 005_views.sql         # Materialized leaderboard_view
+│   │   ├── 006_week2.sql         # Teams, expiry, seasonal, social feed schema
+│   │   ├── 007_team_functions.sql# Team RPCs (create/join/accept/complete role) + RLS
+│   │   └── 008_events_and_feed.sql# social_proofs table, social-feed trigger, event seeds
+│   └── seed.sql                  # 11 badges + 20 quests
+├── assets/                       # Icon, splash, favicon
+├── app.config.ts                 # Expo config + plugin list (incl. @rnmapbox/maps)
+├── eas.json                      # dev-client + preview build profiles
+├── .env.example
+├── tsconfig.json
+├── babel.config.js
+└── package.json
+```
+
+---
+
+## Database schema
+
+```mermaid
+erDiagram
+  profiles ||--o{ quest_completions : "earns"
+  profiles ||--o{ active_quests : "claims"
+  profiles ||--o{ badges : "unlocks"
+  profiles ||--o{ quests : "creates"
+  quests ||--o{ quest_completions : "is completed by"
+  quests ||--o{ active_quests : "is accepted as"
+  badge_definitions ||--o{ badges : "describes"
+
+  profiles {
+    uuid id PK
+    text username
+    int xp
+    int level
+    int streak
+    timestamptz last_quest_at
+    text city
+  }
+  quests {
+    uuid id PK
+    text title
+    quest_type type
+    double_precision lat
+    double_precision lng
+    geography geom
+    int radius_meters
+    int xp_reward
+    quest_difficulty difficulty
+    boolean chaos_mode
+    uuid created_by FK
+    text prompt
+    text answer
+  }
+  quest_completions {
+    uuid id PK
+    uuid user_id FK
+    uuid quest_id FK
+    timestamptz completed_at
+    text proof_url
+    int xp_earned
+    numeric multiplier
+  }
+  active_quests {
+    uuid user_id FK
+    uuid quest_id FK
+    timestamptz expires_at
+    active_quest_status status
+  }
+  badges {
+    uuid id PK
+    uuid user_id FK
+    text badge_type FK
+    timestamptz earned_at
+  }
+  badge_definitions {
+    text type PK
+    text title
+    text description
+  }
+```
+
+Six RPC functions handle all game logic server-side: `nearby_quests`, `accept_quest`, `complete_quest`, `award_xp`, `get_leaderboard`, `create_quest`. See [`supabase/migrations/003_functions.sql`](supabase/migrations/003_functions.sql).
+
+---
+
+## Quest types
+
+| Type    | Icon  | How it works                                                                          | XP reward | Difficulty  |
+| ------- | ----- | ------------------------------------------------------------------------------------- | --------- | ----------- |
+| Scan    | QR    | Walk to location, scan a hidden QR code to prove presence (codes rotate weekly)       | 50        | Easy        |
+| Trivia  | ?     | Arrive at location, answer a question about its history, science or culture           | 100       | Medium      |
+| Photo   | CAM   | Capture an image matching the criteria, EXIF GPS validated server-side                | 150       | Medium      |
+| Puzzle  | GEAR  | Solve a riddle whose answer is only discoverable at the location                      | 200       | Hard        |
+| Social  | PPL   | Complete a task requiring interaction with strangers, photo proof required            | 250       | Hard        |
+| Boss    | SKULL | Multi-step epic unlocked only after completing 5 normal quests nearby                 | 1000      | Legendary   |
+
+### XP + level progression
+
+| Level | Rank             | XP required | Perk unlocked                                  |
+| ----- | ---------------- | ----------- | ---------------------------------------------- |
+| 1     | Street Rookie    | 0           | Basic quests visible on map                    |
+| 5     | Urban Scout      | 500         | See quest hints before arrival                 |
+| 10    | City Hunter      | 1,500       | Create custom quests for others                |
+| 20    | District Legend  | 5,000       | Unlock Boss Quests                             |
+| 50    | NomadGo Master   | 25,000      | Hall of Fame + permanent bragging rights       |
+
+### Streak multipliers
+
+| Streak    | Multiplier | Bonus                                          |
+| --------- | ---------- | ---------------------------------------------- |
+| Day 1     | 1x         | Normal XP                                      |
+| Day 3     | 1.5x       | Quests glow on the map                         |
+| Day 7     | 2x         | Unlock a Secret Quest                          |
+| Day 14    | 3x         | Username turns gold on the leaderboard         |
+| Miss      | reset      | The app sends one passive-aggressive reminder  |
+
+---
+
+## Chaos Mode
+
+The built-in **Chaos Mode** drops joke quests alongside the real ones. They're optional, hilarious, and generate 99% of the screenshots that go viral.
+
+| Quest                         | What it makes you do                                                                                          |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| **The Mime Quest**            | Stand completely still at the city fountain for 60 seconds. Phone timer verifies. Passersby will be confused. |
+| **The Invisible Walk**        | Walk from point A to B as slowly as humanly possible. Under 0.5 km/h for the full route = complete.            |
+| **The Reverse Quest**         | Walk the route backwards. Literally. Rear-facing camera activates for proof.                                  |
+| **The NPC Quest**             | Say "Have you heard of the Elder Scrolls?" to a stranger and get them to respond. Photo proof required.        |
+| **The Calisthenics Drop**     | GPS locates the nearest outdoor bar. Do a muscle-up. Selfie video required. 500 XP because it's genuinely hard. |
+
+Toggle Chaos Mode on or off in the Profile screen. When enabled, chaos pins glow yellow on the map.
+
+---
+
+## Roadmap
+
+### Shipped — 1-day hackathon MVP (Tier 1)
+
+- [x] Project scaffold, design system, app icon and splash
+- [x] Onboarding (3 slides + city + name)
+- [x] Map screen with pulsing pins, range rings, animated player dot
+- [x] Quest detail sheet, active quest HUD, completion flow with XP fly-up
+- [x] Profile with XP bar, rank, streak, badge grid, chaos toggle
+- [x] Quest feed with type filters
+- [x] Leaderboard with 8 funny seeds
+- [x] Streak multiplier logic (1x → 1.5x → 2x → 3x)
+- [x] Full Supabase schema, RLS, RPCs and triggers committed as architecture artifacts
+
+### Shipped — Tier 2 (real backend + verification stack)
+
+- [x] Real `@rnmapbox/maps` view with dark style + auto-fallback to PlaceholderMap when no token
+- [x] Supabase auth — magic link via `signInWithOtp` + Google OAuth via `expo-auth-session` / `expo-web-browser`, anonymous local fallback when no env
+- [x] Deep link handler (`nomadgo://auth-callback`) feeds tokens to `supabase.auth.setSession`
+- [x] `useLocation` hook with `expo-location` continuous tracking (5 m distance interval), Demo Location toggle keeps `useRandomWalk` for offline demos
+- [x] QR scanner via `expo-camera` `CameraView` with `barcodeScannerSettings={{ barcodeTypes: ['qr'] }}`
+- [x] Photo capture with EXIF GPS validation (50 m gate from pin), library picker fallback, web textbox fallback
+- [x] 5–10s calisthenics video capture with camera + microphone permission flow
+- [x] Honor-system social proof flow, stored as `pending_review` rows
+- [x] Supabase Storage uploads via `quest-proof` bucket (with mock-mode passthrough)
+- [x] Push notifications — 9pm streak reminder, quest-nearby proximity hook, boss-unlocked hook, 15-min-before-expiry warning
+- [x] Quest creation flow with client + server (RLS) Level-10 gate
+
+### Shipped — Tier 3 / Week-2 social systems
+
+- [x] **Team Quests** — team browse + create + room screens, multi-role check-ins, `accept_team_quest` + `complete_team_quest_role` RPCs in migration 007 with 1.25× collaboration XP bonus
+- [x] **City vs City** — per-city rivalry card on the leaderboard, city tabs, aggregated XP comparison
+- [x] **AI Quest Generation** — `src/lib/ai.ts` against Anthropic Messages API, admin-gated `/quest/generate` screen drafts 3 quests and bulk-publishes via `create_quest`
+- [x] **Quest Expiry** — `useExpiringQuests` hook, red border + countdown pill on map pins / quest cards, 15-min-before-expiry local push
+- [x] **Seasonal Events** — `seasonal_events` + `seasonal_event_quests` tables, Summer Series 2026 (5-quest chain) and Exam Week Chaos pack seeded in migration 008, Events carousel on the Quests tab
+- [x] **Social Feed** — `social_feed` table populated by `trg_social_feed_on_completion` trigger, `/social` screen with friends filter + realtime subscription
+
+### Not yet shipped (future polish)
+
+- [ ] Hard-coded EAS prebuild + Mapbox download token wired for store builds
+- [ ] Server-side proxy for Anthropic so the AI key isn't bundled in production
+- [ ] Moderator review queue UI for `social_proofs` and `pending_review` items
+- [ ] Friends list (currently the social feed uses top-of-leaderboard as stand-in friends)
+
+---
+
+## Demo-day checklist
+
+For the live three-minute pitch:
+
+1. Open the app to the Map. Pre-seed 5 quests within 200m of the demo table. Show the nearest pin pulsing.
+2. Tap the pin. The detail sheet slides up. Hit **Accept Quest**.
+3. The HUD shows. Read the objective out loud — make it funny.
+4. Hit **Complete Quest**. Watch the XP fly-up animation. If timed right, the level-up modal fires.
+5. Open the **Leaderboard** tab. Eight funny seeded names are there with your row highlighted.
+6. Switch to **Profile**. Toggle **Chaos Mode** on. Show one of the five chaos quests by name.
+7. Hit **Share my run** to show the share-card slot.
+
+**Pre-demo checks**
+- [ ] Set your profile to Level 19 via the Profile screen's "Set Demo State" button so the level-up fires on the next quest
+- [ ] Enable Chaos Mode so the yellow chaos pins appear on the map
+- [ ] Have a backup screen recording ready in case WiFi fails
+- [ ] Charge the demo phone to >70%
+
+---
+
+## Credits
+
+Built for **Summer Hackathon 2026** by a 3-person team:
+
+- **Member 1** — Map, GPS, quest verification, XP animations (frontend lead)
+- **Member 2** — Supabase schema, auth, XP system, streaks, leaderboard, push (backend lead)
+- **Member 3** — Profile, leaderboard UI, quest feed, quest creator, chaos mode, polish (product lead)
+
+Source-of-truth spec: [`../QuestCity_Documentation.docx`](../QuestCity_Documentation.docx) (the original product brief — the brand evolved into NomadGo during development; the spec content stands).
+
+---
+
+## License
+
+MIT — go walk a city.
+
+---
+
+<div align="center">
+
+**NomadGo** — *Walk the city. Complete the quests. Become legend.*
+
+</div>

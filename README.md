@@ -19,7 +19,7 @@
 3. [Feature highlights](#feature-highlights)
 4. [Tech stack](#tech-stack)
 5. [Architecture](#architecture)
-6. [The eight screens](#the-eight-screens)
+6. [The thirteen screens](#the-thirteen-screens)
 7. [Quick start](#quick-start)
 8. [Project layout](#project-layout)
 9. [Database schema](#database-schema)
@@ -103,47 +103,55 @@ flowchart LR
   subgraph phone [Phone]
     UI[Expo Router screens]
     Stores[Zustand stores]
-    Hooks[useLocation / useNearbyQuests / useRandomWalk]
+    Hooks[useLocation / useProximityNotifications / useExpiringQuests]
+    Cam[QRScanner / PhotoCapture / CalisthenicsVideo]
   end
 
   subgraph backend [Supabase]
-    Auth[Auth]
+    Auth[Auth: magic link + Google OAuth]
     PG[Postgres + PostGIS]
-    Storage[Storage]
-    RT[Realtime]
+    Storage[Storage: quest-proof bucket]
+    RT[Realtime: social_feed channel]
   end
 
   Mapbox[Mapbox tiles]
-  ExpoPush[Expo Push]
-  AI[Anthropic API]
+  ExpoPush[Expo Notifications]
+  AI[Anthropic Messages API]
 
   UI --> Stores
   UI --> Hooks
+  UI --> Cam
   Hooks --> Mapbox
-  Stores -->|RPC| Auth
-  Stores -->|RPC| PG
-  Stores -->|photo + video uploads| Storage
-  RT -->|leaderboard live| Stores
-  PG -.->|9pm reminder| ExpoPush
-  AI -.->|Week-2 quest gen| PG
+  Stores -->|RPC nearby_quests / accept_quest / complete_quest| PG
+  Stores -->|getSession / signInWithOtp / OAuth| Auth
+  Cam -->|uploadProof| Storage
+  RT -->|new completions| UI
+  ExpoPush -.->|9pm streak, quest nearby, boss unlocked, expiry T-15| UI
+  AI -.->|generate_quest_drafts| Stores
+  Stores -->|bulk create_quest| PG
 ```
 
-Six core tables, six RPC functions, three triggers, one materialized leaderboard view — all migrations committed in [`nomadgo/supabase/migrations/`](nomadgo/supabase/migrations/).
+Ten core + week-2 tables, eight RPC functions, four triggers, one materialized leaderboard view — all migrations committed in [`nomadgo/supabase/migrations/`](nomadgo/supabase/migrations/).
 
 ---
 
-## The eight screens
+## The thirteen screens
 
 | Tab        | Screen                  | What you do there                                                              |
 | ---------- | ----------------------- | ------------------------------------------------------------------------------ |
-| Auth       | OnboardingScreen        | Three-slide intro, pick username and city, persisted to AsyncStorage           |
-| Map        | MapScreen               | Live canvas of quest pins around you, pulse animation on nearby ones, FAB to create |
+| Auth       | OnboardingScreen        | Three-slide intro, pick username + city + auth method (magic link / Google / anonymous) |
+| Map        | MapScreen               | Live Mapbox (or PlaceholderMap) with pulsing pins, urgency borders, FAB to create |
 | Map        | QuestDetailSheet        | Slides up on pin tap — title, type, XP, distance, accept button                |
-| Map        | ActiveQuestScreen       | HUD with timer, live distance, objective, type-specific verification prompts   |
+| Map        | ActiveQuestScreen       | HUD with type-specific verification: QR scanner, photo + EXIF, video, trivia prompt, social proof |
 | Map        | QuestCompleteScreen     | XP fly-up, level-up modal if you crossed a threshold, share button             |
-| Quests     | QuestFeedScreen         | All quests sorted by distance, filterable by type                              |
-| Profile    | ProfileScreen           | Avatar, XP bar, rank, streak, badge grid (earned + locked), settings, chaos toggle |
-| Root       | LeaderboardScreen       | Top 10 in your city, your row highlighted, Today / Week / All-Time tabs        |
+| Quests     | QuestFeedScreen         | Quests sorted by distance + Events carousel + type filters + urgency countdown |
+| Profile    | ProfileScreen           | Avatar, XP bar, rank, streak, badge grid, settings (chaos / demo GPS / admin), team + social entrypoints |
+| Root       | LeaderboardScreen       | City tabs, City vs City rivalry card, Today / Week / All-Time tabs, top 20    |
+| Team       | TeamsScreen             | Browse teams in your city + create a new one                                   |
+| Team       | TeamRoomScreen          | Members list, active team quests with role check-ins, boss suggestions          |
+| Quest      | CreateQuestScreen       | Drop a quest at your current GPS (Lvl 10+, server-enforced via RLS)            |
+| Quest      | AIQuestScreen           | Admin: generate 3 Claude-drafted quests for a vibe, bulk-publish               |
+| Root       | SocialFeedScreen        | All vs Friends, realtime activity from every quest completion                  |
 
 ---
 
@@ -174,47 +182,58 @@ npx expo start --dev-client
 
 ```
 nomad-go-cursor-hackaton/
-├── QuestCity_Documentation.docx     # Source-of-truth spec
-├── README.md                         # You are here
-└── nomadgo/                          # Expo app
-    ├── app/                          # Expo Router screens (file-based)
-    │   ├── _layout.tsx               # Root: auth gate, providers, XpFlyUp
-    │   ├── (auth)/onboarding.tsx
+├── QuestCity_Documentation.docx      # Source-of-truth spec
+├── README.md                          # You are here
+└── nomadgo/                           # Expo app
+    ├── app/                           # Expo Router screens (file-based)
+    │   ├── _layout.tsx                # Root: auth gate + deep-link handler + notifications boot
+    │   ├── (auth)/onboarding.tsx      # 3 slides + magic link / Google / anonymous picker
     │   ├── (tabs)/
-    │   │   ├── _layout.tsx           # Bottom tabs Map / Quests / Profile
-    │   │   ├── index.tsx             # MapScreen
-    │   │   ├── quests.tsx            # QuestFeedScreen
-    │   │   └── profile.tsx           # ProfileScreen
+    │   │   ├── _layout.tsx            # Bottom tabs Map / Quests / Profile
+    │   │   ├── index.tsx              # MapScreen
+    │   │   ├── quests.tsx             # QuestFeedScreen with Events carousel
+    │   │   └── profile.tsx            # ProfileScreen + settings
     │   ├── quest/
-    │   │   ├── [id].tsx              # ActiveQuestScreen
-    │   │   ├── complete.tsx          # QuestCompleteScreen
-    │   │   └── create.tsx            # CreateQuestScreen (Lvl 10+ gate)
-    │   └── leaderboard.tsx
+    │   │   ├── [id].tsx               # ActiveQuestScreen (QR / photo / video / social / trivia)
+    │   │   ├── complete.tsx           # QuestCompleteScreen
+    │   │   ├── create.tsx             # CreateQuestScreen (Lvl 10+ gate)
+    │   │   └── generate.tsx           # AI Quest Generation (admin)
+    │   ├── team/
+    │   │   ├── index.tsx              # Browse + create teams
+    │   │   └── [id].tsx               # Team room with multi-role completions
+    │   ├── social.tsx                 # Social feed (realtime + friends filter)
+    │   └── leaderboard.tsx            # City vs City rivalry + city tabs
     ├── src/
     │   ├── components/
-    │   │   ├── map/                  # PlaceholderMap, PulsingPin, QuestDetailSheet
-    │   │   ├── quest/                # QuestCard, QuestTypeIcon
-    │   │   ├── profile/              # XpFlyUp
-    │   │   └── ui/                   # Button, Card, Text, Pill, ProgressBar
-    │   ├── stores/                   # Zustand: player, quest, location, settings
-    │   ├── hooks/                    # useRandomWalk (demo GPS drift)
-    │   ├── lib/                      # supabase, env, distance, data layer
-    │   ├── data/                     # mockQuests, mockLeaderboard
-    │   ├── mocks/                    # Seed quest data
-    │   ├── theme/                    # colors, typography, spacing
-    │   └── types/                    # quest, profile, badge
+    │   │   ├── map/                   # PlaceholderMap, MapboxMap, PulsingPin, QuestDetailSheet
+    │   │   ├── quest/                 # QuestCard, QuestTypeIcon, TriviaPrompt,
+    │   │   │                          # QRScanner, PhotoCapture, CalisthenicsVideo,
+    │   │   │                          # SocialQuestProof, EventsCarousel
+    │   │   ├── profile/               # XpFlyUp
+    │   │   └── ui/                    # Button, Card, Text, Pill, ProgressBar
+    │   ├── stores/                    # Zustand: player, quest, location, settings
+    │   ├── hooks/                     # useLocation, useRandomWalk,
+    │   │                              # useProximityNotifications, useExpiringQuests
+    │   ├── lib/                       # supabase, env, distance, data, storage,
+    │   │                              # auth, notifications, teams, events, social, ai
+    │   ├── data/                      # mockQuests, mockLeaderboard
+    │   ├── mocks/                     # Seed quest data
+    │   ├── theme/                     # colors, typography, spacing
+    │   └── types/                     # quest, profile, badge, team, event
     ├── supabase/
     │   ├── migrations/
-    │   │   ├── 001_schema.sql        # 6 tables + PostGIS
-    │   │   ├── 002_rls.sql           # Row-Level Security
-    │   │   ├── 003_functions.sql     # 6 RPCs from doc Section 7.1
-    │   │   ├── 004_triggers.sql      # Level-up + badge triggers
-    │   │   ├── 005_views.sql         # Materialized leaderboard_view
-    │   │   └── 006_week2.sql         # Teams, expiry, seasonal, social feed
-    │   └── seed.sql                  # 11 badges + 20 quests
-    ├── assets/                       # Icon, splash, favicon
-    ├── app.config.ts                 # Expo config + plugin list
-    ├── eas.json                      # dev-client + preview build profiles
+    │   │   ├── 001_schema.sql         # 6 tables + PostGIS
+    │   │   ├── 002_rls.sql            # Row-Level Security
+    │   │   ├── 003_functions.sql      # Core RPCs
+    │   │   ├── 004_triggers.sql       # Level-up + badge triggers
+    │   │   ├── 005_views.sql          # Materialized leaderboard_view
+    │   │   ├── 006_week2.sql          # Teams, expiry, seasonal, social feed schema
+    │   │   ├── 007_team_functions.sql # Team RPCs + RLS
+    │   │   └── 008_events_and_feed.sql# social_proofs + social-feed trigger + event seeds
+    │   └── seed.sql                   # 11 badges + 20 quests
+    ├── assets/                        # Icon, splash, favicon
+    ├── app.config.ts                  # Expo config + plugin list (incl. @rnmapbox/maps)
+    ├── eas.json                       # dev-client + preview build profiles
     ├── .env.example
     ├── tsconfig.json
     ├── babel.config.js
@@ -342,7 +361,7 @@ Toggle Chaos Mode on or off in the Profile screen. When enabled, chaos pins glow
 
 ## Roadmap
 
-### Shipped today (1-day hackathon MVP)
+### Shipped — 1-day hackathon MVP (Tier 1)
 
 - [x] Project scaffold, design system, app icon and splash
 - [x] Onboarding (3 slides + city + name)
@@ -354,24 +373,35 @@ Toggle Chaos Mode on or off in the Profile screen. When enabled, chaos pins glow
 - [x] Streak multiplier logic (1x → 1.5x → 2x → 3x)
 - [x] Full Supabase schema, RLS, RPCs and triggers committed as architecture artifacts
 
-### Tier 2 (post-demo, same week)
+### Shipped — Tier 2 (real backend + verification stack)
 
-- [ ] Swap PlaceholderMap for `@rnmapbox/maps` with a custom dark style
-- [ ] Wire real Supabase auth (magic link + Google OAuth)
-- [ ] Replace `useRandomWalk` with `expo-location` continuous tracking
-- [ ] QR scanner via `expo-camera` `CameraView`
-- [ ] Photo + 5–10s video capture with EXIF GPS validation
-- [ ] Push notifications: 9pm streak reminder, boss-unlock, quest-nearby
-- [ ] Realtime leaderboard subscription
+- [x] Real `@rnmapbox/maps` view with dark style + auto-fallback to PlaceholderMap when no token
+- [x] Supabase auth — magic link via `signInWithOtp` + Google OAuth via `expo-auth-session` / `expo-web-browser`, anonymous local fallback when no env
+- [x] Deep link handler (`nomadgo://auth-callback`) feeds tokens to `supabase.auth.setSession`
+- [x] `useLocation` hook with `expo-location` continuous tracking (5 m distance interval), Demo Location toggle keeps `useRandomWalk` for offline demos
+- [x] QR scanner via `expo-camera` `CameraView` with `barcodeScannerSettings={{ barcodeTypes: ['qr'] }}`
+- [x] Photo capture with EXIF GPS validation (50 m gate from pin), library picker fallback, web textbox fallback
+- [x] 5–10s calisthenics video capture with camera + microphone permission flow
+- [x] Honor-system social proof flow, stored as `pending_review` rows
+- [x] Supabase Storage uploads via `quest-proof` bucket (with mock-mode passthrough)
+- [x] Push notifications — 9pm streak reminder, quest-nearby proximity hook, boss-unlocked hook, 15-min-before-expiry warning
+- [x] Quest creation flow with client + server (RLS) Level-10 gate
 
-### Week-2 extensions (deferred — schema already lives in `006_week2.sql`)
+### Shipped — Tier 3 / Week-2 social systems
 
-- [ ] **Team Quests** — 2–4 person parties, multi-role completion checks
-- [ ] **City vs City** leaderboards — rivalry cards across universities
-- [ ] **AI Quest Generation** — Anthropic API drafts trivia for any GPS coord
-- [ ] **Quest Expiry** — 1-hour quests with 15-min-before push notifications
-- [ ] **Seasonal Events** — Summer Series chain, Exam Week chaos pack
-- [ ] **Social Feed** — see what your friends just completed
+- [x] **Team Quests** — team browse + create + room screens, multi-role check-ins, `accept_team_quest` + `complete_team_quest_role` RPCs in migration 007 with 1.25× collaboration XP bonus
+- [x] **City vs City** — per-city rivalry card on the leaderboard, city tabs, aggregated XP comparison
+- [x] **AI Quest Generation** — `src/lib/ai.ts` against Anthropic Messages API, admin-gated `/quest/generate` screen drafts 3 quests and bulk-publishes via `create_quest`
+- [x] **Quest Expiry** — `useExpiringQuests` hook, red border + countdown pill on map pins / quest cards, 15-min-before-expiry local push
+- [x] **Seasonal Events** — `seasonal_events` + `seasonal_event_quests` tables, Summer Series 2026 (5-quest chain) and Exam Week Chaos pack seeded in migration 008, Events carousel on the Quests tab
+- [x] **Social Feed** — `social_feed` table populated by `trg_social_feed_on_completion` trigger, `/social` screen with friends filter + realtime subscription
+
+### Not yet shipped (future polish)
+
+- [ ] Hard-coded EAS prebuild + Mapbox download token wired for store builds
+- [ ] Server-side proxy for Anthropic so the AI key isn't bundled in production
+- [ ] Moderator review queue UI for `social_proofs` and `pending_review` items
+- [ ] Friends list (currently the social feed uses top-of-leaderboard as stand-in friends)
 
 ---
 
