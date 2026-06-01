@@ -1,24 +1,21 @@
 import React from 'react';
-import { View, StyleSheet, ScrollView, Switch } from 'react-native';
+import { View, StyleSheet, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { colors, radius, spacing } from '../../src/theme';
-import { QCText } from '../../src/components/ui/Text';
-import { Card } from '../../src/components/ui/Card';
-import { Button } from '../../src/components/ui/Button';
-import { Pill } from '../../src/components/ui/Badge';
+import { QCText, Card, Button, ScreenHeader, SettingRow } from '../../src/components/ui';
 import { ProgressBar } from '../../src/components/ui/ProgressBar';
 import { usePlayerStore } from '../../src/stores/playerStore';
 import { useSettingsStore } from '../../src/stores/settingsStore';
 import { BADGES, BadgeType } from '../../src/types/badge';
 import { RANKS, rankForLevel } from '../../src/types';
+import { isMockMode } from '../../src/lib/data';
 
 export default function ProfileScreen() {
   const router = useRouter();
   const profile = usePlayerStore((s) => s.profile);
   const badges = usePlayerStore((s) => s.badges);
   const completed = usePlayerStore((s) => s.completedQuestIds.length);
-  const resetForDemo = usePlayerStore((s) => s.resetForDemo);
   const chaosMode = useSettingsStore((s) => s.chaosMode);
   const toggleChaos = useSettingsStore((s) => s.toggleChaosMode);
   const useDemoLocation = useSettingsStore((s) => s.useDemoLocation);
@@ -34,125 +31,147 @@ export default function ProfileScreen() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <ScrollView contentContainerStyle={{ padding: spacing.lg, paddingBottom: spacing.xxxl }}>
-        <View style={styles.headerRow}>
+      <ScrollView
+        contentContainerStyle={styles.scroll}
+        showsVerticalScrollIndicator={false}
+      >
+        <ScreenHeader title="Profile" subtitle={`${rank.title} · ${profile.city}`} />
+
+        <View style={styles.hero}>
           <View style={styles.avatar}>
             <QCText variant="display">{profile.username.slice(0, 1).toUpperCase()}</QCText>
           </View>
-          <View style={{ marginLeft: spacing.lg, flex: 1 }}>
-            <QCText variant="h1">{profile.username}</QCText>
-            <QCText variant="bodySm" color="textMuted">
-              {rank.title} - {profile.city}
-            </QCText>
-          </View>
+          <QCText variant="h1" style={{ marginTop: spacing.md }}>
+            {profile.username}
+          </QCText>
         </View>
 
-        <Card style={{ marginTop: spacing.xl }}>
-          <View style={styles.spaceBetween}>
+        <Card>
+          <View style={styles.rowBetween}>
             <QCText variant="caption" color="textMuted">
-              LEVEL {profile.level}
+              Level {profile.level}
             </QCText>
             <QCText variant="caption" color="textMuted">
-              {next ? `${profile.xp} / ${next.xpRequired} XP` : 'MAX RANK'}
+              {next ? `${profile.xp} / ${next.xpRequired} XP` : 'Max rank'}
             </QCText>
           </View>
-          <View style={{ marginTop: spacing.sm }}>
-            <ProgressBar value={progress} />
-          </View>
-          <View style={[styles.statsRow, { marginTop: spacing.lg }]}>
-            <Stat label="TOTAL XP" value={`${profile.xp}`} />
-            <Stat label="STREAK" value={`${profile.streak}d`} />
-            <Stat label="COMPLETED" value={`${completed}`} />
-            <Stat label="BADGES" value={`${badges.length}`} />
+          <ProgressBar value={progress} />
+          <View style={styles.stats}>
+            <Stat label="XP" value={String(profile.xp)} />
+            <Stat label="Streak" value={`${profile.streak}d`} />
+            <Stat label="Done" value={String(completed)} />
+            <Stat label="Badges" value={String(badges.length)} />
           </View>
         </Card>
 
-        <QCText variant="h2" style={{ marginTop: spacing.xl, marginBottom: spacing.sm }}>
-          Badges
-        </QCText>
-        <View style={styles.badgeGrid}>
-          {(Object.keys(BADGES) as BadgeType[]).map((type) => {
-            const owned = badges.includes(type);
-            return (
-              <Card key={type} style={[styles.badgeCell, { opacity: owned ? 1 : 0.35 }]}>
-                <View style={[styles.badgeIcon, { backgroundColor: owned ? colors.xp : colors.bgElevated }]}>
-                  <QCText variant="caption" style={{ color: '#0B1020' }}>
+        <Section title="Quick actions">
+          <View style={styles.actionGrid}>
+            <Button
+              title="Leaderboard"
+              variant="secondary"
+              onPress={() => router.push('/leaderboard')}
+              style={styles.actionBtn}
+            />
+            <Button
+              title="Create quest"
+              variant="secondary"
+              onPress={() => router.push('/quest/create')}
+              style={styles.actionBtn}
+            />
+          </View>
+        </Section>
+
+        <Section title="Badges">
+          <View style={styles.badgeGrid}>
+            {(Object.keys(BADGES) as BadgeType[]).map((type) => {
+              const owned = badges.includes(type);
+              return (
+                <Card
+                  key={type}
+                  padded
+                  style={[styles.badgeCell, !owned && styles.badgeLocked]}
+                >
+                  <QCText variant="h2" style={{ textAlign: 'center' }}>
                     {BADGES[type].emoji}
                   </QCText>
-                </View>
-                <QCText variant="bodySm" style={{ marginTop: spacing.sm, textAlign: 'center' }}>
-                  {BADGES[type].title}
-                </QCText>
-              </Card>
-            );
-          })}
-        </View>
+                  <QCText variant="bodySm" style={styles.badgeTitle} numberOfLines={2}>
+                    {BADGES[type].title}
+                  </QCText>
+                </Card>
+              );
+            })}
+          </View>
+        </Section>
 
-        <QCText variant="h2" style={{ marginTop: spacing.xl, marginBottom: spacing.sm }}>
-          Settings
-        </QCText>
-        <Card>
-          <View style={styles.settingRow}>
-            <View style={{ flex: 1 }}>
-              <QCText variant="body">Chaos Mode</QCText>
-              <QCText variant="bodySm" color="textMuted">
-                Drop joke quests alongside real ones.
-              </QCText>
-            </View>
-            <Switch
+        <Section title="Preferences">
+          <Card>
+            <SettingRow
+              label="Chaos quests"
+              description="Fun optional quests mixed into your feed."
               value={chaosMode}
               onValueChange={toggleChaos}
-              trackColor={{ false: colors.border, true: colors.primaryDark }}
-              thumbColor={chaosMode ? colors.primary : colors.textMuted}
             />
-          </View>
-          <View style={[styles.settingRow, { marginTop: spacing.md }]}>
-            <View style={{ flex: 1 }}>
-              <QCText variant="body">Demo Location</QCText>
-              <QCText variant="bodySm" color="textMuted">
-                Drift around the seeded city center instead of using real GPS.
-              </QCText>
-            </View>
-            <Switch
+            <View style={styles.divider} />
+            <SettingRow
+              label="Location simulation"
+              description={
+                isMockMode
+                  ? 'Walk the demo city without real GPS (recommended indoors).'
+                  : 'Use when testing without moving.'
+              }
               value={useDemoLocation}
               onValueChange={toggleDemoLocation}
-              trackColor={{ false: colors.border, true: colors.primaryDark }}
-              thumbColor={useDemoLocation ? colors.warning : colors.textMuted}
+              accent="warning"
             />
-          </View>
-          <View style={[styles.settingRow, { marginTop: spacing.md }]}>
-            <View style={{ flex: 1 }}>
-              <QCText variant="body">Admin Mode</QCText>
-              <QCText variant="bodySm" color="textMuted">
-                Reveals AI quest generation + team admin tools.
-              </QCText>
-            </View>
-            <Switch
-              value={adminMode}
-              onValueChange={setAdminMode}
-              trackColor={{ false: colors.border, true: colors.primaryDark }}
-              thumbColor={adminMode ? colors.accent : colors.textMuted}
-            />
-          </View>
-        </Card>
+          </Card>
+        </Section>
 
-        <View style={{ marginTop: spacing.xl, gap: spacing.sm }}>
-          <Button title="View Leaderboard" variant="secondary" onPress={() => router.push('/leaderboard')} />
-          <Button title="Create a Quest" variant="secondary" onPress={() => router.push('/quest/create')} />
-          <Button title="Set Demo State (Level 19)" variant="ghost" onPress={resetForDemo} />
-        </View>
+        {isMockMode && (
+          <Section title="Developer">
+            <Card>
+              <SettingRow
+                label="Admin tools"
+                description="AI quest generation and team admin screens."
+                value={adminMode}
+                onValueChange={setAdminMode}
+              />
+              <View style={{ marginTop: spacing.md, gap: spacing.sm }}>
+                <Button title="Social feed" variant="ghost" onPress={() => router.push('/social')} />
+                <Button title="Teams" variant="ghost" onPress={() => router.push('/team')} />
+                {adminMode && (
+                  <Button
+                    title="AI quest generator"
+                    variant="ghost"
+                    onPress={() => router.push('/quest/generate')}
+                  />
+                )}
+              </View>
+            </Card>
+          </Section>
+        )}
 
-        <View style={{ marginTop: spacing.xl, alignItems: 'center' }}>
-          <Pill label="NOMADGO v0.1 - MVP" color={colors.bgElevated} />
-        </View>
+        <QCText variant="caption" color="textDim" style={styles.version}>
+          NomadGo · v0.2
+        </QCText>
       </ScrollView>
     </SafeAreaView>
   );
 }
 
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <View style={styles.section}>
+      <QCText variant="h2" style={styles.sectionTitle}>
+        {title}
+      </QCText>
+      {children}
+    </View>
+  );
+}
+
 function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <View style={{ flex: 1 }}>
+    <View style={styles.stat}>
       <QCText variant="h2">{value}</QCText>
       <QCText variant="caption" color="textMuted">
         {label}
@@ -163,23 +182,47 @@ function Stat({ label, value }: { label: string; value: string }) {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.bg },
-  headerRow: { flexDirection: 'row', alignItems: 'center' },
+  scroll: {
+    paddingBottom: spacing.xxxl,
+  },
+  hero: {
+    alignItems: 'center',
+    paddingHorizontal: spacing.lg,
+    marginBottom: spacing.lg,
+  },
   avatar: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
+    width: 80,
+    height: 80,
+    borderRadius: 40,
     backgroundColor: colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
+    borderWidth: 3,
+    borderColor: colors.primaryDark,
   },
-  spaceBetween: {
+  rowBetween: {
     flexDirection: 'row',
-    alignItems: 'center',
     justifyContent: 'space-between',
+    marginBottom: spacing.sm,
   },
-  statsRow: {
+  stats: {
     flexDirection: 'row',
+    marginTop: spacing.lg,
+    gap: spacing.sm,
   },
+  stat: { flex: 1 },
+  section: {
+    paddingHorizontal: spacing.lg,
+    marginTop: spacing.xl,
+  },
+  sectionTitle: {
+    marginBottom: spacing.sm,
+  },
+  actionGrid: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+  },
+  actionBtn: { flex: 1 },
   badgeGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -188,17 +231,23 @@ const styles = StyleSheet.create({
   badgeCell: {
     width: '31%',
     alignItems: 'center',
-    paddingVertical: spacing.md,
+    minHeight: 88,
   },
-  badgeIcon: {
-    width: 48,
-    height: 48,
-    borderRadius: radius.md,
-    alignItems: 'center',
-    justifyContent: 'center',
+  badgeLocked: {
+    opacity: 0.4,
   },
-  settingRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
+  badgeTitle: {
+    marginTop: spacing.xs,
+    textAlign: 'center',
+  },
+  divider: {
+    height: 1,
+    backgroundColor: colors.border,
+    marginVertical: spacing.xs,
+  },
+  version: {
+    textAlign: 'center',
+    marginTop: spacing.xxl,
+    marginBottom: spacing.lg,
   },
 });

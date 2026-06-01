@@ -1,41 +1,57 @@
 import React from 'react';
-import { Tabs } from 'expo-router';
-import { View, StyleSheet } from 'react-native';
+import { Redirect, Tabs } from 'expo-router';
+import { Platform, StyleSheet } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
+import { useSettingsStore } from '../../src/stores/settingsStore';
 import { colors } from '../../src/theme';
-import { QCText } from '../../src/components/ui/Text';
 
-function TabIcon({ label, focused }: { label: string; focused: boolean }) {
+type IconName = keyof typeof Ionicons.glyphMap;
+
+function TabIcon({
+  name,
+  focused,
+  label,
+}: {
+  name: IconName;
+  focused: boolean;
+  label: string;
+}) {
   return (
-    <View
-      style={[
-        styles.icon,
-        { backgroundColor: focused ? colors.primary : 'transparent' },
-      ]}
-    >
-      <QCText
-        variant="caption"
-        style={{ color: focused ? colors.text : colors.textMuted }}
-      >
-        {label}
-      </QCText>
-    </View>
+    <Ionicons
+      name={name}
+      size={22}
+      color={focused ? colors.primary : colors.textMuted}
+      style={{ marginBottom: Platform.OS === 'ios' ? -2 : 0 }}
+      accessibilityLabel={label}
+    />
   );
 }
 
 export default function TabsLayout() {
+  const insets = useSafeAreaInsets();
+  const hasCompletedOnboarding = useSettingsStore((s) => s.hasCompletedOnboarding);
+
+  if (!hasCompletedOnboarding) {
+    return <Redirect href="/(auth)/onboarding" />;
+  }
+
   return (
     <Tabs
       screenOptions={{
         headerStyle: { backgroundColor: colors.bg },
         headerTintColor: colors.text,
+        headerShadowVisible: false,
+        tabBarActiveTintColor: colors.primary,
+        tabBarInactiveTintColor: colors.textMuted,
         tabBarStyle: {
           backgroundColor: colors.bgElevated,
           borderTopColor: colors.border,
-          height: 64,
-          paddingBottom: 8,
-          paddingTop: 6,
+          height: 56 + insets.bottom,
+          paddingBottom: Math.max(insets.bottom, 8),
+          paddingTop: 8,
         },
-        tabBarShowLabel: false,
+        tabBarLabelStyle: styles.tabLabel,
       }}
     >
       <Tabs.Screen
@@ -43,21 +59,37 @@ export default function TabsLayout() {
         options={{
           title: 'Map',
           headerShown: false,
-          tabBarIcon: ({ focused }) => <TabIcon label="MAP" focused={focused} />,
+          tabBarIcon: ({ focused }) => (
+            <TabIcon name={focused ? 'map' : 'map-outline'} focused={focused} label="Map" />
+          ),
         }}
       />
       <Tabs.Screen
         name="quests"
         options={{
           title: 'Quests',
-          tabBarIcon: ({ focused }) => <TabIcon label="QUESTS" focused={focused} />,
+          headerShown: false,
+          tabBarIcon: ({ focused }) => (
+            <TabIcon
+              name={focused ? 'list' : 'list-outline'}
+              focused={focused}
+              label="Quests"
+            />
+          ),
         }}
       />
       <Tabs.Screen
         name="profile"
         options={{
           title: 'Profile',
-          tabBarIcon: ({ focused }) => <TabIcon label="ME" focused={focused} />,
+          headerShown: false,
+          tabBarIcon: ({ focused }) => (
+            <TabIcon
+              name={focused ? 'person' : 'person-outline'}
+              focused={focused}
+              label="Profile"
+            />
+          ),
         }}
       />
     </Tabs>
@@ -65,9 +97,8 @@ export default function TabsLayout() {
 }
 
 const styles = StyleSheet.create({
-  icon: {
-    paddingHorizontal: 14,
-    paddingVertical: 6,
-    borderRadius: 999,
+  tabLabel: {
+    fontSize: 11,
+    fontWeight: '600',
   },
 });

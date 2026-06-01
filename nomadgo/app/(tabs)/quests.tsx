@@ -1,120 +1,148 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { View, StyleSheet, FlatList, RefreshControl, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { colors, spacing } from '../../src/theme';
-import { QCText } from '../../src/components/ui/Text';
+import { QCText, ScreenHeader, Skeleton } from '../../src/components/ui';
 import { Pill } from '../../src/components/ui/Badge';
 import { QuestCard } from '../../src/components/quest/QuestCard';
-import { fetchNearbyQuests } from '../../src/lib/data';
 import { distanceMeters } from '../../src/lib/distance';
-import { useLocationStore } from '../../src/stores/locationStore';
-import { usePlayerStore } from '../../src/stores/playerStore';
 import { useSettingsStore } from '../../src/stores/settingsStore';
+import { useExpiringQuests } from '../../src/hooks/useExpiringQuests';
+import { useQuestSync, filterQuestsByType } from '../../src/hooks/useQuestSync';
 import { Quest, QuestType } from '../../src/types';
 
 const FILTERS: Array<{ id: 'all' | QuestType; label: string }> = [
-  { id: 'all', label: 'ALL' },
-  { id: 'scan', label: 'SCAN' },
-  { id: 'trivia', label: 'TRIVIA' },
-  { id: 'photo', label: 'PHOTO' },
-  { id: 'puzzle', label: 'PUZZLE' },
-  { id: 'social', label: 'SOCIAL' },
-  { id: 'boss', label: 'BOSS' },
+  { id: 'all', label: 'All' },
+  { id: 'scan', label: 'Scan' },
+  { id: 'trivia', label: 'Trivia' },
+  { id: 'photo', label: 'Photo' },
+  { id: 'puzzle', label: 'Puzzle' },
+  { id: 'social', label: 'Social' },
+  { id: 'boss', label: 'Boss' },
 ];
 
 export default function QuestsFeedScreen() {
   const router = useRouter();
-  const player = useLocationStore((s) => ({ lat: s.lat, lng: s.lng }));
-  const completedIds = usePlayerStore((s) => s.completedQuestIds);
-  const chaosMode = useSettingsStore((s) => s.chaosMode);
+  const city = useSettingsStore((s) => s.city);
+  const { visibleQuests, loading, refresh, lat, lng } = useQuestSync(50);
   const [filter, setFilter] = useState<'all' | QuestType>('all');
-  const [quests, setQuests] = useState<Quest[]>([]);
   const [refreshing, setRefreshing] = useState(false);
+  const { countdownLabel } = useExpiringQuests(visibleQuests);
 
-  const load = async () => {
+  const onRefresh = useCallback(async () => {
     setRefreshing(true);
-    try {
-      const list = await fetchNearbyQuests(player.lat, player.lng, 25, completedIds);
-      setQuests(chaosMode ? list : list.filter((q) => !q.chaos_mode));
-    } finally {
-      setRefreshing(false);
-    }
-  };
-
-  useEffect(() => {
-    load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [player.lat, player.lng, completedIds, chaosMode]);
+    await refresh();
+    setRefreshing(false);
+  }, [refresh]);
 
   const filtered = useMemo(() => {
-    return quests
-      .filter((q) => filter === 'all' || q.type === filter)
+    const byType = filterQuestsByType(visibleQuests, filter);
+    return byType
       .map((q) => ({
         q,
-        distanceM: distanceMeters(player.lat, player.lng, q.lat, q.lng),
+        distanceM: distanceMeters(lat, lng, q.lat, q.lng),
       }))
       .sort((a, b) => a.distanceM - b.distanceM);
-  }, [quests, filter, player.lat, player.lng]);
+  }, [visibleQuests, filter, lat, lng]);
+
+  const renderItem = useCallback(
+    ({ item }: { item: { q: Quest; distanceM: number } }) => (
+      <View style={styles.cardWrap}>
+        <QuestCard
+          quest={item.q}
+          distanceM={item.distanceM}
+          urgencyLabel={countdownLabel(item.q.id)}
+          onPress={() => router.push(`/quest/${item.q.id}`)}
+        />
+      </View>
+    ),
+    [countdownLabel, router],
+  );
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <View style={styles.header}>
-        <QCText variant="h1">Quest Feed</QCText>
-        <QCText variant="bodySm" color="textMuted">
-          {filtered.length} available - sorted by distance
-        </QCText>
-      </View>
-
-      <FlatList
-        horizontal
-        data={FILTERS}
-        keyExtractor={(item) => item.id}
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={{ paddingHorizontal: spacing.lg, gap: spacing.sm }}
-        style={{ flexGrow: 0, marginBottom: spacing.sm }}
-        renderItem={({ item }) => (
-          <Pressable onPress={() => setFilter(item.id)}>
-            <Pill
-              label={item.label}
-              color={filter === item.id ? colors.primary : colors.bgElevated}
-              textColor={filter === item.id ? colors.text : colors.textMuted}
-            />
-          </Pressable>
-        )}
+      <ScreenHeader
+        title="Quests"
+        subtitle={`${filtered.length} available in ${city}`}
       />
 
-      <FlatList
-        data={filtered}
-        keyExtractor={(item) => item.q.id}
-        renderItem={({ item }) => (
-          <View style={{ paddingHorizontal: spacing.lg, paddingVertical: spacing.xs }}>
-            <QuestCard
-              quest={item.q}
-              distanceM={item.distanceM}
-              onPress={() => router.push(`/quest/${item.q.id}`)}
+      {loading && filtered.length === 0 ? (
+        <View style={styles.skeleton}>
+          <Skeleton height={100} style={{ marginBottom: spacing.md }} />
+          <Skeleton height={100} style={{ marginBottom: spacing.md }} />
+          <Skeleton height={100} />
+        </View>
+      ) : (
+        <FlatList
+          data={filtered}
+          keyExtractor={(item) => item.q.id}
+          renderItem={renderItem}
+          removeClippedSubviews
+          maxToRenderPerBatch={8}
+          windowSize={7}
+          initialNumToRender={6}
+          refreshControl={
+            <RefreshControl
+              tintColor={colors.primary}
+              refreshing={refreshing}
+              onRefresh={onRefresh}
             />
-          </View>
-        )}
-        refreshControl={
-          <RefreshControl tintColor={colors.text} refreshing={refreshing} onRefresh={load} />
-        }
-        ListEmptyComponent={
-          <View style={{ padding: spacing.xl, alignItems: 'center' }}>
-            <QCText color="textMuted">No quests in range. Walk a few blocks.</QCText>
-          </View>
-        }
-        contentContainerStyle={{ paddingBottom: spacing.xxxl }}
-      />
+          }
+          ListHeaderComponent={
+            <View style={styles.filters}>
+              {FILTERS.map((item) => (
+                <Pressable key={item.id} onPress={() => setFilter(item.id)} hitSlop={6}>
+                  <Pill
+                    label={item.label}
+                    color={filter === item.id ? colors.primary : colors.bgElevated}
+                    textColor={filter === item.id ? colors.text : colors.textMuted}
+                  />
+                </Pressable>
+              ))}
+            </View>
+          }
+          ListEmptyComponent={
+            <View style={styles.empty}>
+              <QCText variant="h2">Nothing nearby</QCText>
+              <QCText variant="body" color="textMuted" style={styles.emptyText}>
+                Pull down to refresh or open the map to explore.
+              </QCText>
+            </View>
+          }
+          contentContainerStyle={styles.listContent}
+        />
+      )}
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.bg },
-  header: {
+  filters: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
     paddingHorizontal: spacing.lg,
-    paddingTop: spacing.lg,
-    paddingBottom: spacing.md,
+    gap: spacing.sm,
+    paddingBottom: spacing.sm,
+    paddingTop: spacing.xs,
+  },
+  cardWrap: {
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.xs,
+  },
+  listContent: {
+    paddingBottom: spacing.xxxl,
+  },
+  empty: {
+    padding: spacing.xxl,
+    alignItems: 'center',
+  },
+  emptyText: {
+    textAlign: 'center',
+    marginTop: spacing.sm,
+  },
+  skeleton: {
+    padding: spacing.lg,
   },
 });

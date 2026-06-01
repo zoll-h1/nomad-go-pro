@@ -19,6 +19,9 @@ export function Pill({ label, color = colors.bgElevated, textColor = colors.text
   );
 }
 
+/** @deprecated Use Pill */
+export const Badge = Pill;
+
 const styles = StyleSheet.create({
   pill: {
     paddingHorizontal: spacing.md,

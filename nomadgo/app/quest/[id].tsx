@@ -16,7 +16,12 @@ import { CalisthenicsVideo } from '../../src/components/quest/CalisthenicsVideo'
 import { useQuestStore } from '../../src/stores/questStore';
 import { useLocationStore } from '../../src/stores/locationStore';
 import { usePlayerStore } from '../../src/stores/playerStore';
+import { useSettingsStore } from '../../src/stores/settingsStore';
 import { fetchAllQuests, completeQuest } from '../../src/lib/data';
+import {
+  canCompleteQuest,
+  skipProofValidation,
+} from '../../src/lib/demoHelpers';
 import { distanceMeters, formatDistance } from '../../src/lib/distance';
 import { cancelExpiryWarning, scheduleExpiryWarning } from '../../src/lib/notifications';
 import { Quest } from '../../src/types';
@@ -31,8 +36,12 @@ export default function ActiveQuestScreen() {
   const router = useRouter();
   const active = useQuestStore((s) => s.active);
   const setActive = useQuestStore((s) => s.setActive);
-  const player = useLocationStore((s) => ({ lat: s.lat, lng: s.lng }));
+  const lat = useLocationStore((s) => s.lat);
+  const lng = useLocationStore((s) => s.lng);
+  const isMocked = useLocationStore((s) => s.isMocked);
+  const useDemoLocation = useSettingsStore((s) => s.useDemoLocation);
   const profile = usePlayerStore((s) => s.profile);
+  const relaxedDemo = skipProofValidation(isMocked, useDemoLocation);
   const awardXp = usePlayerStore((s) => s.awardXp);
   const markComplete = usePlayerStore((s) => s.markQuestComplete);
   const [quest, setQuest] = useState<Quest | null>(active?.quest ?? null);
@@ -45,17 +54,27 @@ export default function ActiveQuestScreen() {
   const [socialOpen, setSocialOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   const expiryNotifId = useRef<string | null>(null);
 
   useEffect(() => {
-    if (quest) return;
+    if (quest || !id) return;
+    const fromActive = active?.quest.id === id ? active.quest : null;
+    if (fromActive) {
+      setQuest(fromActive);
+      return;
+    }
     fetchAllQuests()
       .then((list) => {
         const found = list.find((q) => q.id === id);
-        if (found) setQuest(found);
+        if (found) {
+          setQuest(found);
+        } else {
+          setLoadFailed(true);
+        }
       })
-      .catch(() => undefined);
-  }, [id, quest]);
+      .catch(() => setLoadFailed(true));
+  }, [id, quest, active?.quest]);
 
   // Schedule the 15-min-before-expiry warning when this screen opens with an
   // active quest, cancel it on unmount/completion.
@@ -75,21 +94,28 @@ export default function ActiveQuestScreen() {
 
   const distance = useMemo(() => {
     if (!quest) return 0;
-    return distanceMeters(player.lat, player.lng, quest.lat, quest.lng);
-  }, [quest, player.lat, player.lng]);
+    return distanceMeters(lat, lng, quest.lat, quest.lng);
+  }, [quest, lat, lng]);
 
   if (!quest) {
     return (
       <SafeAreaView style={styles.safe}>
         <View style={styles.center}>
-          <QCText>Loading quest...</QCText>
+          {loadFailed ? (
+            <>
+              <QCText variant="h2">Quest not found</QCText>
+              <Button title="Back to map" onPress={() => router.back()} style={{ marginTop: spacing.lg }} />
+            </>
+          ) : (
+            <QCText>Loading quest…</QCText>
+          )}
         </View>
       </SafeAreaView>
     );
   }
 
   const gateMeters = Math.max(GPS_GATE_FLOOR_METERS, quest.radius_meters);
-  const inRange = distance <= gateMeters;
+  const inRange = canCompleteQuest(distance, gateMeters, isMocked, useDemoLocation);
 
   const handleQRScanned = (payload: string, matched: boolean) => {
     setScanOpen(false);
@@ -132,6 +158,7 @@ export default function ActiveQuestScreen() {
   };
 
   const validateAnswer = (): string | null => {
+    if (relaxedDemo) return null;
     if ((quest.type === 'trivia' || quest.type === 'puzzle' || quest.type === 'boss') && quest.answer) {
       if (answer.trim().toLowerCase() !== quest.answer.trim().toLowerCase()) {
         return 'That is not the right answer. Look around for clues.';
@@ -141,6 +168,7 @@ export default function ActiveQuestScreen() {
   };
 
   const validateProof = (): string | null => {
+    if (relaxedDemo) return null;
     if (quest.type === 'scan' && !proofSummary?.startsWith('QR matched')) {
       return 'Scan the quest QR first.';
     }
@@ -153,10 +181,21 @@ export default function ActiveQuestScreen() {
     return null;
   };
 
+  const demoFillProof = () => {
+    if (quest.type === 'scan') {
+      setProofSummary('QR matched: demo');
+      setProofUrl('demo://qr');
+    } else if (quest.type === 'photo' || quest.type === 'social') {
+      setProofUrl('demo://photo');
+      setProofSummary('Demo proof submitted');
+    }
+    setError(null);
+  };
+
   const onComplete = async () => {
     setError(null);
-    if (!inRange && !__DEV__) {
-      setError(`Walk within ${gateMeters}m of the pin first.`);
+    if (!inRange) {
+      setError(`Walk within ${gateMeters}m of the pin first (demo allows ${800}m).`);
       return;
     }
     const answerErr = validateAnswer();
@@ -235,7 +274,14 @@ export default function ActiveQuestScreen() {
         </Card>
 
         {(quest.type === 'trivia' || quest.type === 'puzzle' || quest.type === 'boss') && quest.prompt && (
-          <TriviaPrompt type={quest.type} prompt={quest.prompt} value={answer} onChange={setAnswer} />
+          <>
+            <TriviaPrompt type={quest.type} prompt={quest.prompt} value={answer} onChange={setAnswer} />
+            {relaxedDemo && quest.answer && (
+              <QCText variant="caption" color="textDim" style={{ marginTop: spacing.xs }}>
+                Demo answer: {quest.answer}
+              </QCText>
+            )}
+          </>
         )}
 
         {quest.type === 'scan' && (
@@ -244,12 +290,15 @@ export default function ActiveQuestScreen() {
             <QCText variant="body" style={{ marginTop: spacing.xs }}>
               Scan the QR code at the pin to verify your visit.
             </QCText>
-            <View style={{ marginTop: spacing.md }}>
+            <View style={{ marginTop: spacing.md, gap: spacing.sm }}>
               <Button
                 title={proofSummary?.startsWith('QR matched') ? 'Re-scan QR' : 'Open scanner'}
                 onPress={() => setScanOpen(true)}
                 variant={proofSummary?.startsWith('QR matched') ? 'secondary' : 'primary'}
               />
+              {relaxedDemo && (
+                <Button title="Demo: mark scanned" variant="ghost" onPress={demoFillProof} />
+              )}
             </View>
           </Card>
         )}
@@ -314,12 +363,23 @@ export default function ActiveQuestScreen() {
           </View>
         )}
 
+        {relaxedDemo && (
+          <Button
+            title="Complete without proof"
+            variant="secondary"
+            onPress={onComplete}
+            loading={submitting}
+            style={{ marginTop: spacing.lg }}
+          />
+        )}
+
         <View style={{ marginTop: spacing.xl, gap: spacing.sm }}>
           <Button
             title={submitting ? 'Submitting...' : 'Complete Quest'}
             onPress={onComplete}
             loading={submitting}
             size="lg"
+            disabled={submitting}
           />
           <Button
             title="Abandon"

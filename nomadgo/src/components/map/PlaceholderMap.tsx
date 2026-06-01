@@ -1,35 +1,95 @@
 /**
- * Stylized "map" canvas used for the 1-day demo. Real Mapbox lands in Tier 2.
- *
- * Projects player + quest coords onto a grid so we get a real
- * tap-pin -> open-detail interaction without any native map dependency.
+ * Fast demo map: fixed grid background, throttled pin positions, drag to pan.
  */
-import React, { useEffect, useMemo } from 'react';
-import { View, StyleSheet, Dimensions } from 'react-native';
+import React, { useMemo, useState, useCallback } from 'react';
+import { View, StyleSheet, LayoutChangeEvent } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
-  withRepeat,
-  withTiming,
-  Easing,
 } from 'react-native-reanimated';
 import { Quest } from '../../types';
-import { colors, radius, spacing } from '../../theme';
+import { colors, spacing } from '../../theme';
 import { QCText } from '../ui/Text';
 import { colorForQuestType } from '../quest/QuestTypeIcon';
 import { distanceMeters } from '../../lib/distance';
-import { PulsingPin } from './PulsingPin';
+import { MapPin } from './MapPin';
 
 interface Props {
   player: { lat: number; lng: number };
   quests: Quest[];
   onPressQuest: (quest: Quest) => void;
   spanMeters?: number;
+  urgentIds?: Set<string>;
 }
 
-export function PlaceholderMap({ player, quests, onPressQuest, spanMeters = 800 }: Props) {
-  const { width, height } = Dimensions.get('window');
-  const mapHeight = height - 220;
+type PinLayout = {
+  id: string;
+  x: number;
+  y: number;
+  dist: number;
+  quest: Quest;
+};
+
+const QuestPinLayer = React.memo(function QuestPinLayer({
+  pins,
+  urgentIds,
+  onPressQuest,
+}: {
+  pins: PinLayout[];
+  urgentIds?: Set<string>;
+  onPressQuest: (quest: Quest) => void;
+}) {
+  return (
+    <>
+      {pins.map((p) => {
+        const isBoss = p.quest.type === 'boss';
+        const pinSize = isBoss ? 52 : 40;
+        return (
+          <View
+            key={p.id}
+            style={{
+              position: 'absolute',
+              left: p.x - pinSize / 2,
+              top: p.y - pinSize / 2,
+              zIndex: isBoss ? 12 : 10,
+            }}
+          >
+            <MapPin
+              size={pinSize}
+              color={colorForQuestType(p.quest.type, p.quest.chaos_mode)}
+              inRange={p.dist <= 100}
+              isBoss={isBoss}
+              isUrgent={urgentIds?.has(p.id)}
+              label={isBoss ? '!' : String(Math.round(p.quest.xp_reward / 10))}
+              onPress={() => onPressQuest(p.quest)}
+            />
+          </View>
+        );
+      })}
+    </>
+  );
+});
+
+function PlaceholderMapInner({
+  player,
+  quests,
+  onPressQuest,
+  spanMeters = 900,
+  urgentIds,
+}: Props) {
+  const [size, setSize] = useState({ width: 0, height: 0 });
+  const panX = useSharedValue(0);
+  const panY = useSharedValue(0);
+  const startX = useSharedValue(0);
+  const startY = useSharedValue(0);
+
+  const onLayout = useCallback((e: LayoutChangeEvent) => {
+    const { width, height } = e.nativeEvent.layout;
+    if (width > 0 && height > 0) {
+      setSize((prev) => (prev.width === width && prev.height === height ? prev : { width, height }));
+    }
+  }, []);
 
   const metersPerDegLat = 111_320;
   const metersPerDegLng = useMemo(
@@ -37,159 +97,113 @@ export function PlaceholderMap({ player, quests, onPressQuest, spanMeters = 800 
     [player.lat],
   );
 
-  const shorter = Math.min(width, mapHeight);
+  const { width, height } = size;
+  const shorter = Math.min(width || 1, height || 1);
   const pxPerMeter = shorter / spanMeters;
 
-  function project(lat: number, lng: number) {
-    const dxM = (lng - player.lng) * metersPerDegLng;
-    const dyM = (lat - player.lat) * metersPerDegLat;
-    return {
-      x: width / 2 + dxM * pxPerMeter,
-      y: mapHeight / 2 - dyM * pxPerMeter,
-    };
-  }
+  const pins = useMemo((): PinLayout[] => {
+    if (width === 0 || height === 0) return [];
+    const cx = width / 2;
+    const cy = height / 2;
+    return quests.map((q) => {
+      const dxM = (q.lng - player.lng) * metersPerDegLng;
+      const dyM = (q.lat - player.lat) * metersPerDegLat;
+      return {
+        id: q.id,
+        x: cx + dxM * pxPerMeter,
+        y: cy - dyM * pxPerMeter,
+        dist: distanceMeters(player.lat, player.lng, q.lat, q.lng),
+        quest: q,
+      };
+    });
+  }, [quests, player.lat, player.lng, width, height, metersPerDegLng, pxPerMeter]);
 
-  return (
-    <View style={[styles.canvas, { height: mapHeight }]}>
-      <Grid width={width} height={mapHeight} />
-      <RangeRings size={mapHeight} center={{ x: width / 2, y: mapHeight / 2 }} pxPerMeter={pxPerMeter} />
+  const panGesture = Gesture.Pan()
+    .onBegin(() => {
+      startX.value = panX.value;
+      startY.value = panY.value;
+    })
+    .onUpdate((e) => {
+      panX.value = startX.value + e.translationX;
+      panY.value = startY.value + e.translationY;
+    });
 
-      {quests.map((q) => {
-        const { x, y } = project(q.lat, q.lng);
-        const dist = distanceMeters(player.lat, player.lng, q.lat, q.lng);
-        const inRange = dist <= 100;
-        const isBoss = q.type === 'boss';
-        const size = isBoss ? 56 : 36;
-        return (
-          <View
-            key={q.id}
-            style={{
-              position: 'absolute',
-              left: x - size / 2,
-              top: y - size / 2,
-            }}
-          >
-            <PulsingPin
-              size={size}
-              color={colorForQuestType(q.type, q.chaos_mode)}
-              inRange={inRange}
-              isBoss={isBoss}
-              label={isBoss ? '!' : String(Math.round(q.xp_reward / 10))}
-              onPress={() => onPressQuest(q)}
-            />
-          </View>
-        );
-      })}
-
-      <PlayerDot left={width / 2 - 16} top={mapHeight / 2 - 16} />
-
-      <View style={styles.compass}>
-        <QCText variant="caption" color="textMuted">N</QCText>
-      </View>
-
-      <View style={styles.attribution}>
-        <QCText variant="caption" color="textDim">
-          NOMADGO MAP - {quests.length} pins - hackathon demo
-        </QCText>
-      </View>
-    </View>
-  );
-}
-
-function PlayerDot({ left, top }: { left: number; top: number }) {
-  const pulse = useSharedValue(1);
-  useEffect(() => {
-    pulse.value = withRepeat(
-      withTiming(2.2, { duration: 1600, easing: Easing.out(Easing.quad) }),
-      -1,
-      false,
-    );
-  }, [pulse]);
-  const ringStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: pulse.value }],
-    opacity: Math.max(0, 1.6 - pulse.value),
+  const worldStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: panX.value }, { translateY: panY.value }],
   }));
-  return (
-    <View style={[styles.player, { left, top }]}>
-      <Animated.View style={[styles.playerRing, ringStyle]} />
-      <View style={styles.playerDot} />
-    </View>
-  );
-}
 
-function Grid({ width, height }: { width: number; height: number }) {
-  const cells: React.ReactNode[] = [];
-  const step = 60;
-  for (let x = 0; x < width; x += step) {
-    cells.push(<View key={`vx${x}`} style={[styles.gridLine, { left: x, width: 1, height }]} />);
+  if (width === 0) {
+    return <View style={styles.canvas} onLayout={onLayout} />;
   }
-  for (let y = 0; y < height; y += step) {
-    cells.push(<View key={`hy${y}`} style={[styles.gridLine, { top: y, width, height: 1 }]} />);
-  }
-  return <>{cells}</>;
-}
 
-function RangeRings({
-  size,
-  center,
-  pxPerMeter,
-}: {
-  size: number;
-  center: { x: number; y: number };
-  pxPerMeter: number;
-}) {
-  const rings = [100, 250, 500];
+  const center = { x: width / 2, y: height / 2 };
+  const ring100 = 100 * pxPerMeter;
+
   return (
-    <>
-      {rings.map((meters) => {
-        const r = meters * pxPerMeter;
-        return (
+    <GestureDetector gesture={panGesture}>
+      <View style={styles.canvas} onLayout={onLayout}>
+        <Animated.View style={[styles.world, { width, height }, worldStyle]}>
+          <View style={styles.gridBg} pointerEvents="none" />
           <View
-            key={meters}
             pointerEvents="none"
-            style={{
-              position: 'absolute',
-              left: center.x - r,
-              top: center.y - r,
-              width: r * 2,
-              height: r * 2,
-              borderRadius: r,
-              borderWidth: 1,
-              borderColor: colors.border,
-              opacity: 0.4,
-            }}
+            style={[
+              styles.rangeRing,
+              {
+                left: center.x - ring100,
+                top: center.y - ring100,
+                width: ring100 * 2,
+                height: ring100 * 2,
+                borderRadius: ring100,
+              },
+            ]}
           />
-        );
-      })}
-    </>
+
+          <QuestPinLayer pins={pins} urgentIds={urgentIds} onPressQuest={onPressQuest} />
+
+          <View pointerEvents="none" style={[styles.player, { left: center.x - 10, top: center.y - 10 }]}>
+            <View style={styles.playerDot} />
+          </View>
+        </Animated.View>
+
+        <View pointerEvents="none" style={styles.hint}>
+          <QCText variant="caption" color="textDim">
+            Drag to explore · tap a pin · {quests.length} quests
+          </QCText>
+        </View>
+      </View>
+    </GestureDetector>
   );
 }
 
 const styles = StyleSheet.create({
   canvas: {
-    backgroundColor: colors.bgElevated,
+    flex: 1,
+    backgroundColor: '#12182A',
     overflow: 'hidden',
+  },
+  world: {
     position: 'relative',
   },
-  gridLine: {
+  gridBg: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: '#12182A',
+    opacity: 1,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  rangeRing: {
     position: 'absolute',
-    backgroundColor: colors.border,
+    borderWidth: 1,
+    borderColor: colors.primary,
     opacity: 0.35,
   },
   player: {
     position: 'absolute',
-    width: 32,
-    height: 32,
+    width: 20,
+    height: 20,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  playerRing: {
-    position: 'absolute',
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    borderWidth: 2,
-    borderColor: colors.accent,
+    zIndex: 20,
   },
   playerDot: {
     width: 16,
@@ -197,28 +211,19 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     backgroundColor: colors.accent,
     borderWidth: 2,
-    borderColor: '#ffffffaa',
+    borderColor: '#fff',
   },
-  compass: {
-    position: 'absolute',
-    top: spacing.md,
-    right: spacing.md,
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: colors.bgCard,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  attribution: {
+  hint: {
     position: 'absolute',
     bottom: spacing.sm,
-    right: spacing.sm,
-    backgroundColor: colors.bgCard + 'cc',
-    paddingHorizontal: spacing.sm,
+    left: spacing.md,
+    right: spacing.md,
+    alignItems: 'center',
+    backgroundColor: colors.bgCard + 'dd',
     paddingVertical: spacing.xs,
-    borderRadius: radius.sm,
+    borderRadius: 8,
+    zIndex: 30,
   },
 });
+
+export const PlaceholderMap = React.memo(PlaceholderMapInner);

@@ -1,23 +1,24 @@
 import { Quest } from '../types';
+import { BISHKEK_CENTER } from '../data/bishkek';
 
-/**
- * Seed quest data for the offline / mock mode.
- * Coordinates are centered around a generic city park so the map screen
- * has visible content even without a real backend. The "demo origin" used
- * by the map fallback view is the centroid of these pins.
- */
-export const MOCK_DEMO_ORIGIN = { lat: 43.2389, lng: 76.8897 }; // Almaty city center
+/** Demo origin — center of Bishkek playable zone. */
+export const MOCK_DEMO_ORIGIN = BISHKEK_CENTER;
 
+function inMinutes(minutes: number): string {
+  return new Date(Date.now() + minutes * 60_000).toISOString();
+}
+
+/** Offline quests — real Bishkek coordinates, Kyrgyz nomad theme. */
 export const MOCK_QUESTS: Quest[] = [
   {
-    id: 'q_scan_fountain',
-    title: 'Scan the Fountain Plaque',
+    id: 'q_scan_ala_too',
+    title: 'Eternal Flame Plaque',
     description:
-      'A QR code is hidden on the plaque next to the central fountain. Walk over and scan it to prove you were there.',
+      'Find the QR at Ala-Too Square near the Manas monument. Scan it to honor the nomad trail.',
     type: 'scan',
-    lat: 43.2391,
-    lng: 76.8901,
-    radius_meters: 30,
+    lat: 42.8758,
+    lng: 74.6034,
+    radius_meters: 40,
     xp_reward: 50,
     difficulty: 'easy',
     chaos_mode: false,
@@ -25,28 +26,28 @@ export const MOCK_QUESTS: Quest[] = [
     expires_at: null,
   },
   {
-    id: 'q_trivia_mural',
-    title: 'The Hidden Mural',
-    description: 'Find the rooftop mural and answer: what year was it painted?',
+    id: 'q_trivia_opera',
+    title: 'Opera House Riddle',
+    description: 'At the National Opera and Ballet Theatre — when did this building open?',
     type: 'trivia',
-    lat: 43.2402,
-    lng: 76.8880,
+    lat: 42.8765,
+    lng: 74.6098,
     radius_meters: 50,
     xp_reward: 100,
     difficulty: 'medium',
     chaos_mode: false,
     created_by: null,
     expires_at: null,
-    prompt: 'What year was the rooftop mural painted? (4 digits)',
-    answer: '2019',
+    prompt: 'The National Opera opened in which year? (4 digits)',
+    answer: '1955',
   },
   {
-    id: 'q_photo_skyline',
-    title: 'Skyline Snap',
-    description: 'Take a clean photo of the city skyline from the lookout point.',
+    id: 'q_photo_erkindik',
+    title: 'Erkindik Skyline',
+    description: 'Photograph the mountains framing Erkindik Boulevard at golden hour.',
     type: 'photo',
-    lat: 43.2378,
-    lng: 76.8912,
+    lat: 42.8701,
+    lng: 74.6105,
     radius_meters: 50,
     xp_reward: 150,
     difficulty: 'medium',
@@ -55,30 +56,29 @@ export const MOCK_QUESTS: Quest[] = [
     expires_at: null,
   },
   {
-    id: 'q_puzzle_clocktower',
-    title: 'Clocktower Cipher',
-    description:
-      'The clocktower has a riddle engraved on its base. Read it carefully — the answer is hidden in plain sight.',
+    id: 'q_puzzle_oak',
+    title: 'Oak Park Cipher',
+    description: 'A stone marker in Oak Park hides a word in Kyrgyz — decode it from the plaque.',
     type: 'puzzle',
-    lat: 43.2410,
-    lng: 76.8920,
-    radius_meters: 40,
+    lat: 42.8798,
+    lng: 74.6075,
+    radius_meters: 45,
     xp_reward: 200,
     difficulty: 'hard',
     chaos_mode: false,
     created_by: null,
     expires_at: null,
-    prompt: 'What is the answer carved beneath the clock face?',
-    answer: 'TIME',
+    prompt: 'The marker reads: “Home of the free” in one word — what is it?',
+    answer: 'ERKIN',
   },
   {
-    id: 'q_social_stranger',
-    title: 'Have you heard of the Elder Scrolls?',
+    id: 'q_social_bazaar',
+    title: 'Bazaar Greeting',
     description:
-      'Say the exact phrase "Have you heard of the Elder Scrolls?" to a real person and get them to respond. Photo proof required.',
+      'At Osh Bazaar, say “Салам!” to a vendor and get a photo together (with permission).',
     type: 'social',
-    lat: 43.2395,
-    lng: 76.8865,
+    lat: 42.8742,
+    lng: 74.5693,
     radius_meters: 60,
     xp_reward: 250,
     difficulty: 'hard',
@@ -87,28 +87,26 @@ export const MOCK_QUESTS: Quest[] = [
     expires_at: null,
   },
   {
-    id: 'q_chaos_mime',
-    title: 'The Mime Quest',
-    description:
-      'Stand completely still at the city fountain for 60 seconds. Phone timer verifies it. Passersby will be confused.',
+    id: 'q_chaos_manas',
+    title: 'Statue Standoff',
+    description: 'Hold a warrior pose facing the Manas statue for 45 seconds without laughing.',
     type: 'puzzle',
-    lat: 43.2391,
-    lng: 76.8901,
-    radius_meters: 30,
+    lat: 42.8731,
+    lng: 74.5952,
+    radius_meters: 35,
     xp_reward: 200,
     difficulty: 'hard',
     chaos_mode: true,
     created_by: null,
-    expires_at: null,
+    expires_at: inMinutes(45),
   },
   {
-    id: 'q_chaos_invisible_walk',
-    title: 'The Invisible Walk',
-    description:
-      'Walk from this pin to the next one as slowly as humanly possible. Under 0.5 km/h for the full route = complete.',
+    id: 'q_chaos_yurt',
+    title: 'Slow Yurt Walk',
+    description: 'Walk from Panfilov Park gate to the fountain slower than 0.5 km/h.',
     type: 'puzzle',
-    lat: 43.2386,
-    lng: 76.8895,
+    lat: 42.8779,
+    lng: 74.6012,
     radius_meters: 50,
     xp_reward: 200,
     difficulty: 'hard',
@@ -117,34 +115,45 @@ export const MOCK_QUESTS: Quest[] = [
     expires_at: null,
   },
   {
-    id: 'q_boss_summer',
-    title: 'BOSS — Summer Series Finale',
+    id: 'q_boss_tian_shan',
+    title: 'BOSS — Tian Shan Oath',
     description:
-      'Multi-step epic. Unlocked after completing 5 quests nearby. Find all three landmarks and the secret passphrase.',
+      'Legendary quest at Victory Square. Complete 5 nearby quests to unlock the mountain oath.',
     type: 'boss',
-    lat: 43.2400,
-    lng: 76.8905,
+    lat: 42.8665,
+    lng: 74.6021,
     radius_meters: 100,
     xp_reward: 1000,
     difficulty: 'legendary',
     chaos_mode: false,
     created_by: null,
-    expires_at: null,
-    prompt: 'Speak, friend, and enter. What is the passphrase?',
-    answer: 'MELLON',
+    expires_at: inMinutes(6 * 60),
+    prompt: 'What do nomads swear on? (one word, uppercase)',
+    answer: 'HONOR',
+  },
+  {
+    id: 'q_event_sunset',
+    title: 'Ala-Too Sunset',
+    description: 'Photograph the square when the flags drop at sunset.',
+    type: 'photo',
+    lat: 42.8756,
+    lng: 74.603,
+    radius_meters: 40,
+    xp_reward: 150,
+    difficulty: 'medium',
+    chaos_mode: false,
+    created_by: null,
+    expires_at: inMinutes(25),
   },
 ];
 
-/**
- * Funny leaderboard names used in mock mode + as demo-day seeds.
- */
 export const MOCK_LEADERBOARD = [
-  { username: 'doge_walker_42', xp: 18_420, city: 'Almaty' },
-  { username: 'street_sensei', xp: 12_310, city: 'Almaty' },
-  { username: 'mime_overlord', xp: 9_840, city: 'Almaty' },
-  { username: 'pull_up_paladin', xp: 7_600, city: 'Almaty' },
-  { username: 'elder_scrolls_NPC', xp: 6_125, city: 'Almaty' },
-  { username: 'cs_fountain_lord', xp: 4_980, city: 'Almaty' },
-  { username: 'quietly_unhinged', xp: 3_300, city: 'Almaty' },
-  { username: 'slowest_walker', xp: 2_100, city: 'Almaty' },
+  { username: 'bishkek_wolf', xp: 18_420, city: 'Bishkek' },
+  { username: 'tian_shan_rider', xp: 12_310, city: 'Bishkek' },
+  { username: 'yurt_champion', xp: 9_840, city: 'Bishkek' },
+  { username: 'manas_heir', xp: 7_600, city: 'Bishkek' },
+  { username: 'osh_bazaar_legend', xp: 6_125, city: 'Bishkek' },
+  { username: 'kyrgyz_nomad_42', xp: 4_980, city: 'Bishkek' },
+  { username: 'ala_too_runner', xp: 3_300, city: 'Bishkek' },
+  { username: 'steppe_wanderer', xp: 2_100, city: 'Bishkek' },
 ];

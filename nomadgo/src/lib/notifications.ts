@@ -36,6 +36,8 @@ export async function initNotifications(): Promise<void> {
   Notifications.setNotificationHandler({
     handleNotification: async () => ({
       shouldShowAlert: true,
+      shouldShowBanner: true,
+      shouldShowList: true,
       shouldPlaySound: false,
       shouldSetBadge: false,
     }),
@@ -51,7 +53,8 @@ export async function initNotifications(): Promise<void> {
 
   // Register for push token only on physical devices that support it.
   try {
-    if (Constants.isDevice && Platform.OS !== 'web') {
+    const inExpoGo = Constants.appOwnership === 'expo';
+    if (Constants.isDevice && !inExpoGo && Platform.OS !== 'web') {
       const projectId = Constants.expoConfig?.extra?.eas?.projectId;
       const token = await Notifications.getExpoPushTokenAsync(
         projectId ? { projectId } : undefined,
@@ -93,7 +96,10 @@ export async function scheduleStreakReminder(): Promise<void> {
         title: 'Keep the streak alive',
         body: 'Two hours left to complete a quest today. Don\'t lose your XP multiplier!',
       },
-      trigger: target,
+      trigger: {
+        type: Notifications.SchedulableTriggerInputTypes.DATE,
+        date: target,
+      },
     });
   } catch {
     // Permissions / unsupported platform — ignore.
@@ -152,7 +158,10 @@ export async function scheduleExpiryWarning(
         body: `${quest.title} expires in 15 minutes. Wrap it up before you lose the XP.`,
         data: { questId: quest.id, kind: 'expiry' },
       },
-      trigger: warningTime,
+      trigger: {
+        type: Notifications.SchedulableTriggerInputTypes.DATE,
+        date: warningTime,
+      },
     });
     return id;
   } catch {

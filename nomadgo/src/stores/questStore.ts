@@ -5,7 +5,9 @@ import {
   completeQuest as completeQuestRPC,
   fetchNearbyQuests as fetchNearbyQuestsRPC,
   fetchAllQuests as fetchAllQuestsRPC,
+  isMockMode,
 } from '../lib/data';
+import { MOCK_QUESTS } from '../mocks/quests';
 
 interface QuestState {
   /** Quests visible on the map */
@@ -31,8 +33,10 @@ interface QuestState {
   ) => Promise<ReturnType<typeof completeQuestRPC> extends Promise<infer R> ? R : never>;
 }
 
+const initialNearby = isMockMode ? MOCK_QUESTS : [];
+
 export const useQuestStore = create<QuestState>((set) => ({
-  nearby: [],
+  nearby: initialNearby,
   setNearby: (list) => set({ nearby: list }),
   loadNearby: async (lat, lng, radiusKm, excludeCompletedIds = []) => {
     const list = await fetchNearbyQuestsRPC(lat, lng, radiusKm, excludeCompletedIds);

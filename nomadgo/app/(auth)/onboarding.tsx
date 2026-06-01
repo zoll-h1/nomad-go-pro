@@ -55,7 +55,7 @@ export default function OnboardingScreen() {
   const router = useRouter();
   const { width } = useWindowDimensions();
   const [index, setIndex] = useState(0);
-  const [city, setCity] = useState('Almaty');
+  const [city, setCity] = useState('Bishkek');
   const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
   const [authMethod, setAuthMethod] = useState<AuthMethod>(isAnonymousMode ? 'anonymous' : 'magic');
@@ -120,6 +120,24 @@ export default function OnboardingScreen() {
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
       <View style={styles.header}>
+        <View style={styles.headerRow}>
+          <View style={{ flex: 1 }} />
+          <Pressable
+            onPress={() => {
+              if (index < SLIDES.length) {
+                setIndex(SLIDES.length);
+              } else {
+                goAnonymous();
+              }
+            }}
+            hitSlop={12}
+            style={styles.skipBtn}
+          >
+            <QCText variant="bodySm" color="primary">
+              {index < SLIDES.length ? 'Skip intro' : 'Play now'}
+            </QCText>
+          </Pressable>
+        </View>
         <QCText variant="caption" color="textMuted">
           NOMADGO
         </QCText>
@@ -174,7 +192,7 @@ export default function OnboardingScreen() {
               CITY
             </QCText>
             <TextInput
-              placeholder="Almaty"
+              placeholder="Bishkek"
               placeholderTextColor={colors.textDim}
               value={city}
               onChangeText={setCity}
@@ -242,6 +260,13 @@ export default function OnboardingScreen() {
       )}
 
       <View style={styles.footer}>
+        {index > 0 && index < SLIDES.length && (
+          <Pressable onPress={() => setIndex(index - 1)} style={styles.backLink}>
+            <QCText variant="bodySm" color="textMuted">
+              Back
+            </QCText>
+          </Pressable>
+        )}
         <View style={styles.pager}>
           {SLIDES.concat([{ title: 'form' } as Slide]).map((_, i) => (
             <Pressable
@@ -286,6 +311,15 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.lg,
     alignItems: 'center',
   },
+  headerRow: {
+    flexDirection: 'row',
+    width: '100%',
+    marginBottom: spacing.sm,
+  },
+  skipBtn: {
+    paddingVertical: spacing.xs,
+    paddingHorizontal: spacing.sm,
+  },
   slide: {
     paddingVertical: spacing.xxxl,
     alignItems: 'center',
@@ -322,6 +356,11 @@ const styles = StyleSheet.create({
   },
   footer: {
     paddingBottom: spacing.xl,
+  },
+  backLink: {
+    alignSelf: 'flex-start',
+    marginBottom: spacing.sm,
+    paddingVertical: spacing.xs,
   },
   pager: {
     flexDirection: 'row',

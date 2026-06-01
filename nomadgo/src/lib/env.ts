@@ -1,4 +1,4 @@
-import Constants from 'expo-constants';
+import Constants, { ExecutionEnvironment } from 'expo-constants';
 
 interface AppEnv {
   supabaseUrl: string | undefined;
@@ -22,4 +22,12 @@ export const env: AppEnv = {
 
 export const hasSupabase = Boolean(env.supabaseUrl && env.supabaseAnonKey);
 export const hasMapbox = Boolean(env.mapboxToken);
+
+/** Mapbox native SDK is not in Expo Go — only in a dev client / store build. */
+export const isExpoGo =
+  Constants.executionEnvironment === ExecutionEnvironment.StoreClient;
+
+/** Use real Mapbox only when we have a token AND we're not in Expo Go. */
+export const canUseNativeMapbox = hasMapbox && !isExpoGo;
+
 export const hasAnthropic = Boolean(env.anthropicApiKey);

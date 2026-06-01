@@ -34,22 +34,27 @@ export async function fetchNearbyQuests(
   excludeCompletedIds: string[] = [],
 ): Promise<Quest[]> {
   if (isMockMode) {
-    return MOCK_QUESTS
-      .filter((q) => !excludeCompletedIds.includes(q.id))
-      .filter((q) => distanceMeters(lat, lng, q.lat, q.lng) <= radiusKm * 1000)
-      .sort(
-        (a, b) =>
-          distanceMeters(lat, lng, a.lat, a.lng) -
-          distanceMeters(lat, lng, b.lat, b.lng),
-      );
+    // Offline demo: always show Bishkek seed quests (player may be on real GPS far away).
+    const list = MOCK_QUESTS.filter((q) => !excludeCompletedIds.includes(q.id)).sort(
+      (a, b) =>
+        distanceMeters(lat, lng, a.lat, a.lng) - distanceMeters(lat, lng, b.lat, b.lng),
+    );
+    return list;
   }
   const { data, error } = await supabase.rpc('nearby_quests', {
     lat,
     lng,
     radius_km: radiusKm,
   });
-  if (error) throw error;
-  return (data ?? []) as Quest[];
+  if (error) {
+    // Empty Supabase / network — fall back so the map is never blank.
+    return MOCK_QUESTS.filter((q) => !excludeCompletedIds.includes(q.id));
+  }
+  const rows = (data ?? []) as Quest[];
+  if (rows.length === 0) {
+    return MOCK_QUESTS.filter((q) => !excludeCompletedIds.includes(q.id));
+  }
+  return rows;
 }
 
 export async function fetchAllQuests(): Promise<Quest[]> {

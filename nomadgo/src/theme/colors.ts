@@ -3,10 +3,10 @@
  * blue=Trivia, orange=Photo, red=Puzzle, yellow=Chaos, purple=Boss.
  */
 export const colors = {
-  bg: '#0B1020',
-  bgElevated: '#141A2E',
-  bgCard: '#1B2440',
-  border: '#2B3556',
+  bg: '#080C18',
+  bgElevated: '#12182B',
+  bgCard: '#1A2238',
+  border: '#2A3555',
   text: '#F5F7FF',
   textMuted: '#8B94B8',
   textDim: '#5D6688',

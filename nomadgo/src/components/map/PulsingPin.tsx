@@ -16,27 +16,30 @@ interface Props {
   inRange: boolean;
   isBoss: boolean;
   label: string;
+  /** Render a red urgency border + faster pulse when true. */
+  isUrgent?: boolean;
   onPress: () => void;
 }
 
-export function PulsingPin({ size, color, inRange, isBoss, label, onPress }: Props) {
+export function PulsingPin({ size, color, inRange, isBoss, label, isUrgent, onPress }: Props) {
   const pulse = useSharedValue(1);
 
   useEffect(() => {
-    if (inRange) {
+    if (inRange || isUrgent) {
       pulse.value = withRepeat(
-        withTiming(1.7, { duration: 1200, easing: Easing.out(Easing.quad) }),
+        withTiming(1.7, { duration: isUrgent ? 800 : 1200, easing: Easing.out(Easing.quad) }),
         -1,
         false,
       );
     } else {
       pulse.value = withTiming(1, { duration: 200 });
     }
-  }, [inRange, pulse]);
+  }, [inRange, isUrgent, pulse]);
 
   const ringStyle = useAnimatedStyle(() => ({
     transform: [{ scale: pulse.value }],
-    opacity: inRange ? Math.max(0, 1.7 - pulse.value) : 0,
+    opacity: inRange || isUrgent ? Math.max(0, 1.7 - pulse.value) : 0,
+    borderColor: isUrgent ? colors.danger : undefined,
   }));
 
   const bossStyle = useAnimatedStyle(() => ({
@@ -44,7 +47,7 @@ export function PulsingPin({ size, color, inRange, isBoss, label, onPress }: Pro
   }));
 
   return (
-    <Pressable onPress={onPress} hitSlop={10}>
+    <Pressable onPress={onPress} hitSlop={16} style={styles.pressable}>
       <Animated.View style={[styles.wrap, { width: size, height: size }, bossStyle]}>
         <Animated.View
           pointerEvents="none"
@@ -68,8 +71,8 @@ export function PulsingPin({ size, color, inRange, isBoss, label, onPress }: Pro
               borderRadius: size / 2,
               backgroundColor: color,
               opacity: inRange ? 1 : 0.55,
-              borderColor: isBoss ? colors.gold : colors.bg,
-              borderWidth: isBoss ? 3 : 2,
+              borderColor: isUrgent ? colors.danger : isBoss ? colors.gold : colors.bg,
+              borderWidth: isUrgent ? 3 : isBoss ? 3 : 2,
             },
           ]}
         >
@@ -86,6 +89,12 @@ export function PulsingPin({ size, color, inRange, isBoss, label, onPress }: Pro
 }
 
 const styles = StyleSheet.create({
+  pressable: {
+    minWidth: 48,
+    minHeight: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   wrap: {
     alignItems: 'center',
     justifyContent: 'center',

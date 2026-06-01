@@ -62,15 +62,17 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     'expo-image-picker',
     'expo-notifications',
     'expo-secure-store',
-    [
-      '@rnmapbox/maps',
-      {
-        // The secret "downloads:read" Mapbox token used at native build time
-        // to fetch the iOS pods / Android SDK. The runtime token comes from
-        // EXPO_PUBLIC_MAPBOX_TOKEN inside MapboxMap.tsx.
-        RNMapboxMapsDownloadToken: process.env.MAPBOX_DOWNLOAD_TOKEN ?? '',
-      },
-    ],
+    // Only enable when building a dev client; avoids config noise for Expo Go demos.
+    ...(process.env.MAPBOX_DOWNLOAD_TOKEN
+      ? [
+          [
+            '@rnmapbox/maps',
+            {
+              RNMapboxMapsDownloadToken: process.env.MAPBOX_DOWNLOAD_TOKEN,
+            },
+          ] as [string, { RNMapboxMapsDownloadToken: string }],
+        ]
+      : []),
   ],
   experiments: {
     typedRoutes: true,

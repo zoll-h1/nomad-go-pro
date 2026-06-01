@@ -8,7 +8,7 @@
  * Folder layout:
  *   quest-proof/<userId>/<questId>/<timestamp>.<ext>
  */
-import * as FileSystem from 'expo-file-system';
+import * as FileSystem from 'expo-file-system/legacy';
 import { Platform } from 'react-native';
 import { hasSupabase } from './env';
 import { supabase } from './supabase';

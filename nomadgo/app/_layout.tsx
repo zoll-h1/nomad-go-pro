@@ -1,31 +1,17 @@
 import 'react-native-gesture-handler';
 import React, { useEffect } from 'react';
-import { Stack, useRouter, useSegments } from 'expo-router';
+import { LogBox } from 'react-native';
+import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import * as Linking from 'expo-linking';
-import { useSettingsStore } from '../src/stores/settingsStore';
 import { colors } from '../src/theme';
 import { XpFlyUp } from '../src/components/profile/XpFlyUp';
+import { ToastProvider } from '../src/components/ui/Toast';
 import { supabase } from '../src/lib/supabase';
 import { hasSupabase } from '../src/lib/env';
 import { initNotifications } from '../src/lib/notifications';
-
-function useAuthGate() {
-  const segments = useSegments();
-  const router = useRouter();
-  const hasCompletedOnboarding = useSettingsStore((s) => s.hasCompletedOnboarding);
-
-  useEffect(() => {
-    const inAuth = segments[0] === '(auth)';
-    if (!hasCompletedOnboarding && !inAuth) {
-      router.replace('/(auth)/onboarding');
-    } else if (hasCompletedOnboarding && inAuth) {
-      router.replace('/(tabs)');
-    }
-  }, [hasCompletedOnboarding, segments, router]);
-}
 
 /**
  * Deep link listener: when Supabase's magic-link callback opens our app via
@@ -55,6 +41,9 @@ function useDeepLinkAuth() {
   }, []);
 }
 
+// Expo Go logs push-token warnings we cannot fix without a dev build.
+LogBox.ignoreLogs(['expo-notifications', 'Push notifications']);
+
 function useNotificationsBoot() {
   useEffect(() => {
     initNotifications().catch(() => undefined);
@@ -62,12 +51,13 @@ function useNotificationsBoot() {
 }
 
 export default function RootLayout() {
-  useAuthGate();
   useDeepLinkAuth();
   useNotificationsBoot();
+
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.bg }}>
       <SafeAreaProvider>
+        <ToastProvider>
         <StatusBar style="light" />
         <Stack
           screenOptions={{
@@ -75,24 +65,9 @@ export default function RootLayout() {
             headerTintColor: colors.text,
             contentStyle: { backgroundColor: colors.bg },
           }}
-        >
-          <Stack.Screen name="(auth)" options={{ headerShown: false }} />
-          <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-          <Stack.Screen
-            name="quest/[id]"
-            options={{ presentation: 'modal', title: 'Active Quest' }}
-          />
-          <Stack.Screen
-            name="quest/complete"
-            options={{ presentation: 'modal', title: 'Quest Complete', headerShown: false }}
-          />
-          <Stack.Screen
-            name="quest/create"
-            options={{ presentation: 'modal', title: 'Create a Quest' }}
-          />
-          <Stack.Screen name="leaderboard" options={{ title: 'Leaderboard' }} />
-        </Stack>
+        />
         <XpFlyUp />
+        </ToastProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );

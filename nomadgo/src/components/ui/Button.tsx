@@ -109,6 +109,8 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
+    minHeight: 48,
+    minWidth: 48,
   },
   row: {
     flexDirection: 'row',

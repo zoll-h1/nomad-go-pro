@@ -10,9 +10,7 @@ interface SettingsState {
   useDemoLocation: boolean;
   hasCompletedOnboarding: boolean;
   city: string;
-  /** Local toggle: admin tools (AI quest generation, team admin actions).
-   *  Defaults to true so the demo can show them; in production this is set
-   *  by checking the player's role server-side. */
+  /** Local toggle: admin tools (AI quest generation, team admin actions). */
   adminMode: boolean;
   toggleChaosMode: () => void;
   toggleDemoLocation: () => void;
@@ -25,12 +23,12 @@ interface SettingsState {
 export const useSettingsStore = create<SettingsState>()(
   persist(
     (set) => ({
-      chaosMode: true,
+      chaosMode: false,
       notificationsEnabled: true,
-      useDemoLocation: true,
+      useDemoLocation: false,
       hasCompletedOnboarding: false,
-      city: 'Almaty',
-      adminMode: true,
+      city: 'Bishkek',
+      adminMode: false,
       toggleChaosMode: () => set((s) => ({ chaosMode: !s.chaosMode })),
       toggleDemoLocation: () => set((s) => ({ useDemoLocation: !s.useDemoLocation })),
       setNotificationsEnabled: (v) => set({ notificationsEnabled: v }),

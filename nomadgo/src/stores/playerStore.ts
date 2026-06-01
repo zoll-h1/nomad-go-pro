@@ -37,7 +37,7 @@ const defaultProfile: Profile = {
   level: 1,
   streak: 0,
   last_quest_at: null,
-  city: 'Almaty',
+  city: 'Bishkek',
 };
 
 export const usePlayerStore = create<PlayerState>()(

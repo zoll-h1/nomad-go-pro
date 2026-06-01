@@ -1,52 +1,51 @@
-import React, { useEffect, useState } from 'react';
-import { View, StyleSheet, Pressable } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import React, { useCallback, useState } from 'react';
+import { View, StyleSheet, Pressable, ActivityIndicator } from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 import { colors, radius, spacing } from '../../src/theme';
-import { QCText } from '../../src/components/ui/Text';
+import { QCText, Button, ScreenHeader, useToast } from '../../src/components/ui';
 import { Pill } from '../../src/components/ui/Badge';
-import { PlaceholderMap } from '../../src/components/map/PlaceholderMap';
-import { MapboxMap } from '../../src/components/map/MapboxMap';
+import { BishkekNomadMap } from '../../src/components/map/BishkekNomadMap';
 import { QuestDetailSheet } from '../../src/components/map/QuestDetailSheet';
-import { hasMapbox } from '../../src/lib/env';
+import { isMockMode } from '../../src/lib/data';
 import { useLocationStore } from '../../src/stores/locationStore';
 import { useQuestStore } from '../../src/stores/questStore';
 import { usePlayerStore } from '../../src/stores/playerStore';
 import { useSettingsStore } from '../../src/stores/settingsStore';
 import { Quest } from '../../src/types';
-import { fetchNearbyQuests } from '../../src/lib/data';
 import { distanceMeters } from '../../src/lib/distance';
 import { useLocation } from '../../src/hooks/useLocation';
-import { useProximityNotifications } from '../../src/hooks/useProximityNotifications';
+import { useQuestSync } from '../../src/hooks/useQuestSync';
+import { useExpiringQuests } from '../../src/hooks/useExpiringQuests';
 
 export default function MapScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const toast = useToast();
   useLocation({ enabled: true });
-  const player = useLocationStore((s) => ({ lat: s.lat, lng: s.lng }));
+
+  const lat = useLocationStore((s) => s.lat);
+  const lng = useLocationStore((s) => s.lng);
   const isMocked = useLocationStore((s) => s.isMocked);
-  const nearby = useQuestStore((s) => s.nearby);
-  const setNearby = useQuestStore((s) => s.setNearby);
-  const setActive = useQuestStore((s) => s.setActive);
-  const chaosMode = useSettingsStore((s) => s.chaosMode);
-  const completedIds = usePlayerStore((s) => s.completedQuestIds);
+  const snapToDemoOrigin = useLocationStore((s) => s.snapToDemoOrigin);
+  const useDemoLocation = useSettingsStore((s) => s.useDemoLocation);
   const profile = usePlayerStore((s) => s.profile);
+  const setActive = useQuestStore((s) => s.setActive);
+
+  const { visibleQuests, loading, refresh } = useQuestSync(50);
+  const player = { lat, lng };
   const [selected, setSelected] = useState<Quest | null>(null);
+  const [recenterToken, setRecenterToken] = useState(0);
 
-  useProximityNotifications({ player, quests: nearby, completedQuestIds: completedIds });
+  const { urgentIds } = useExpiringQuests(visibleQuests);
 
-  useEffect(() => {
-    let cancelled = false;
-    fetchNearbyQuests(player.lat, player.lng, 5, completedIds)
-      .then((list) => {
-        if (cancelled) return;
-        const filtered = chaosMode ? list : list.filter((q) => !q.chaos_mode);
-        setNearby(filtered);
-      })
-      .catch((e) => console.warn('[map] fetchNearbyQuests', e));
-    return () => {
-      cancelled = true;
-    };
-  }, [player.lat, player.lng, chaosMode, completedIds, setNearby]);
+  const recenter = useCallback(() => {
+    snapToDemoOrigin();
+    setRecenterToken((t) => t + 1);
+    refresh();
+    toast.show('Flying to Bishkek quest zone', 'success');
+  }, [snapToDemoOrigin, refresh, toast]);
 
   const onAccept = (quest: Quest) => {
     setSelected(null);
@@ -61,52 +60,77 @@ export default function MapScreen() {
   };
 
   const selectedDist = selected
-    ? distanceMeters(player.lat, player.lng, selected.lat, selected.lng)
+    ? distanceMeters(lat, lng, selected.lat, selected.lng)
     : undefined;
+
+  const locationLabel = useDemoLocation
+    ? 'Simulating walk'
+    : isMocked || isMockMode
+      ? 'Bishkek demo'
+      : 'Live GPS';
+
+  const tabClearance = 64 + insets.bottom;
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <View style={styles.header}>
-        <View>
-          <QCText variant="h1">Map</QCText>
-          <QCText variant="bodySm" color="textMuted">
-            {nearby.length} quest{nearby.length === 1 ? '' : 's'} nearby - {profile.city}
-          </QCText>
-        </View>
-        <View style={styles.headerRight}>
-          <Pill
-            label={isMocked ? 'GPS MOCK' : 'GPS LIVE'}
-            color={isMocked ? colors.warning : colors.success}
-            textColor="#0B1020"
+      <ScreenHeader
+        title="Bishkek"
+        subtitle={
+          loading && visibleQuests.length === 0
+            ? 'Loading nomad quests…'
+            : `${visibleQuests.length} quests · pinch to zoom · drag to pan`
+        }
+        right={
+          <>
+            <Pill
+              label={locationLabel}
+              color={useDemoLocation ? colors.warning : colors.bgElevated}
+              textColor={colors.text}
+            />
+            <Pressable onPress={() => router.push('/leaderboard')} style={styles.iconBtn}>
+              <Ionicons name="trophy-outline" size={20} color={colors.text} />
+            </Pressable>
+          </>
+        }
+      />
+
+      <View style={styles.mapWrap}>
+        {loading && visibleQuests.length === 0 ? (
+          <View style={styles.centered}>
+            <ActivityIndicator size="large" color={colors.primary} />
+            <QCText variant="body" color="textMuted" style={{ marginTop: spacing.md }}>
+              Loading Bishkek…
+            </QCText>
+          </View>
+        ) : visibleQuests.length === 0 ? (
+          <View style={styles.centered}>
+            <Ionicons name="map-outline" size={48} color={colors.textDim} />
+            <QCText variant="h2" style={{ marginTop: spacing.md }}>
+              No quests loaded
+            </QCText>
+            <Button title="Load Bishkek quests" onPress={refresh} style={{ marginTop: spacing.lg }} />
+          </View>
+        ) : (
+          <BishkekNomadMap
+            player={player}
+            quests={visibleQuests}
+            urgentIds={urgentIds}
+            onPressQuest={setSelected}
+            recenterToken={recenterToken}
           />
-          <Pressable onPress={() => router.push('/leaderboard')} style={styles.iconBtn}>
-            <QCText variant="caption">RANK</QCText>
-          </Pressable>
-        </View>
+        )}
       </View>
 
-      {hasMapbox ? (
-        <MapboxMap
-          player={player}
-          quests={nearby}
-          onPressQuest={(q) => setSelected(q)}
-        />
-      ) : (
-        <PlaceholderMap
-          player={player}
-          quests={nearby}
-          onPressQuest={(q) => setSelected(q)}
-        />
-      )}
-
-      <View style={styles.fab}>
+      <View style={[styles.fabRow, { bottom: tabClearance }]}>
+        <Pressable onPress={recenter} style={styles.fabSecondary} accessibilityLabel="Recenter on Bishkek">
+          <Ionicons name="locate" size={22} color={colors.text} />
+        </Pressable>
         <Pressable
           onPress={() => router.push('/quest/create')}
-          style={styles.fabBtn}
+          style={styles.fabPrimary}
+          accessibilityLabel="Create quest"
         >
-          <QCText variant="h2" style={{ color: colors.text }}>
-            +
-          </QCText>
+          <Ionicons name="add" size={28} color={colors.text} />
         </Pressable>
       </View>
 
@@ -115,6 +139,8 @@ export default function MapScreen() {
         distanceM={selectedDist}
         onClose={() => setSelected(null)}
         onAccept={onAccept}
+        isMocked={isMocked || isMockMode}
+        useDemoLocation={useDemoLocation}
       />
     </SafeAreaView>
   );
@@ -122,32 +148,50 @@ export default function MapScreen() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.bg },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
-  },
-  headerRight: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-  },
   iconBtn: {
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs,
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
     backgroundColor: colors.bgElevated,
     borderRadius: radius.pill,
     borderWidth: 1,
     borderColor: colors.border,
   },
-  fab: {
-    position: 'absolute',
-    bottom: 110,
-    right: spacing.lg,
+  mapWrap: {
+    flex: 1,
+    marginHorizontal: spacing.md,
+    marginBottom: spacing.xs,
+    borderRadius: radius.xl,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: '#0f1419',
   },
-  fabBtn: {
+  centered: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: spacing.xl,
+  },
+  fabRow: {
+    position: 'absolute',
+    right: spacing.lg,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+  },
+  fabSecondary: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: colors.bgCard,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  fabPrimary: {
     width: 56,
     height: 56,
     borderRadius: 28,
@@ -156,5 +200,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderWidth: 2,
     borderColor: colors.primaryDark,
+    shadowColor: colors.primary,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.35,
+    shadowRadius: 8,
+    elevation: 6,
   },
 });
